@@ -1,0 +1,4 @@
+tornado>=6.4
+numpy>=1.26
+pyaudiowpatch>=0.2.12
+pyinstaller>=6.0

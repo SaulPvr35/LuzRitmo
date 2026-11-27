@@ -1,11 +1,14 @@
 """
-Punto de entrada principal de LuminaDMX Studio Pro.
-Inicia el motor DMX512 (uDMX sobre WinUSB) y el servidor web/WebSocket accesible desde PC y celular (LAN).
+Punto de entrada principal de LuzRitmo (Control DMX512 + Música + Secuencias).
+Compatible con ejecución directa en Python (.py) y empaquetado con PyInstaller (.exe).
 """
 
 import argparse
+import os
 import signal
 import socket
+import subprocess
+import sys
 import threading
 import webbrowser
 import tornado.ioloop
@@ -19,6 +22,47 @@ from backend.server.servidor_web import (
 )
 
 
+def obtener_directorio_base():
+    """Resuelve el directorio base tanto en modo .py como compilado con PyInstaller."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return sys._MEIPASS
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def _asegurar_regla_firewall(puerto):
+    """Configura silenciosamente la regla del Firewall de Windows para permitir acceso Wi-Fi LAN."""
+    if os.name != "nt":
+        return
+    nombre_regla = f"LuzRitmo DMX {puerto}"
+    try:
+        consulta = subprocess.run(
+            ["netsh", "advfirewall", "firewall", "show", "rule", f"name={nombre_regla}"],
+            capture_output=True,
+            text=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if consulta.returncode != 0:
+            subprocess.run(
+                [
+                    "netsh",
+                    "advfirewall",
+                    "firewall",
+                    "add",
+                    "rule",
+                    f"name={nombre_regla}",
+                    "dir=in",
+                    "action=allow",
+                    "protocol=TCP",
+                    f"localport={puerto}",
+                ],
+                capture_output=True,
+                text=True,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+    except Exception:
+        pass
+
+
 def _puerto_en_uso(puerto):
     """Comprueba si ya hay una instancia escuchando en el puerto local."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as conector:
@@ -27,7 +71,11 @@ def _puerto_en_uso(puerto):
 
 
 def iniciar_sistema():
-    analizador = argparse.ArgumentParser(description="LuminaDMX Studio Pro - Control DMX512 y Música")
+    directorio_base = obtener_directorio_base()
+    if directorio_base not in sys.path:
+        sys.path.insert(0, directorio_base)
+
+    analizador = argparse.ArgumentParser(description="LuzRitmo - Control DMX512 y Música")
     analizador.add_argument("--puerto", type=int, default=8090, help="Puerto HTTP/WebSocket (por defecto 8090)")
     analizador.add_argument("--sin-navegador", action="store_true", help="No abrir el navegador automáticamente")
     argumentos = analizador.parse_args()
@@ -36,15 +84,17 @@ def iniciar_sistema():
 
     if _puerto_en_uso(argumentos.puerto):
         print("=" * 64)
-        print(f"  LuminaDMX Studio ya está ejecutándose en {url_local}")
+        print(f"  LuzRitmo ya está ejecutándose en {url_local}")
         print("  Abriendo la consola en tu navegador...")
         print("=" * 64)
         if not argumentos.sin_navegador:
             webbrowser.open(url_local)
         return
 
+    _asegurar_regla_firewall(argumentos.puerto)
+
     print("=" * 64)
-    print("  LuminaDMX Studio Pro — Control DMX512 + Música + Secuencias")
+    print("  LuzRitmo — Control DMX512 + Música + Secuencias")
     print("=" * 64)
 
     motor_dmx = MotorDMX(total_canales=24)
@@ -70,7 +120,7 @@ def iniciar_sistema():
     aplicacion.listen(argumentos.puerto, address="0.0.0.0")
 
     ip_lan = obtener_ip_local_lan()
-    print(f"[PC]  Consola local:   {url_local}")
+    print(f"[PC]  Consola local:                 {url_local}")
     print(f"[LAN] Desde tu celular (mismo Wi-Fi): http://{ip_lan}:{argumentos.puerto}")
     print("      Presiona Ctrl+C para detener el servidor y apagar las luces.\n")
 

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LuminaDMX Studio Pro — Control DMX512 y Música</title>
-  <link rel="stylesheet" href="/css/estilos.css?v=6" />
+  <title>LuzRitmo — Control DMX512 y Música</title>
+  <link rel="stylesheet" href="/css/estilos.css?v=7" />
 </head>
 <body>
   <div class="contenedor-app">
@@ -13,7 +13,7 @@
       <div class="marca">
         <div class="logo-pulso"></div>
         <div>
-          <h1>LuminaDMX <span>Studio Pro</span></h1>
+          <h1>LuzRitmo <span>DMX512</span></h1>
           <p class="subtitulo" id="subtituloSistema">Decodificador 24CH (A001) • uDMX 40Hz</p>
         </div>
       </div>
@@ -583,6 +583,26 @@
         </div>
       </section>
     </main>
+
+    <!-- PIE DE PÁGINA DISCRETO: ACERCA DE Y LICENCIAS -->
+    <footer class="pie-legal">
+      <div class="pie-resumen">
+        <span><strong>LuzRitmo</strong> © 2026 Saúl Palomino (Johan Saul Palomino Mut) • Licencia MIT</span>
+        <details class="acerca-desplegable">
+          <summary>Acerca de / Licencias de terceros</summary>
+          <div class="acerca-contenido">
+            <p><strong>LuzRitmo</strong> es software libre bajo licencia <strong>MIT</strong>. El uso eléctrico con fuentes DC 5V, decodificadores DMX512 y tiras LED es responsabilidad del usuario.</p>
+            <ul>
+              <li><strong>libusb-1.0</strong> (<code>libs/libusb-1.0.dll</code>) — LGPL-2.1-or-later (enlace dinámico)</li>
+              <li><strong>Tornado</strong> — Apache License 2.0</li>
+              <li><strong>NumPy</strong> — BSD 3-Clause License</li>
+              <li><strong>PyAudioWPatch / PortAudio</strong> — MIT License</li>
+              <li><strong>Frontend</strong> — HTML5 / CSS3 / JS Vanilla + Web Audio API nativa</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </footer>
   </div>
 
   <script src="/js/motor_audio.js?v=6"></script>
