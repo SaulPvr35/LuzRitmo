@@ -1,0 +1,29 @@
+{
+  "frecuencia_hz": 40,
+  "curva_gamma": false,
+  "tema_ui": "obsidiana",
+  "nombres_salidas": [
+    "OUTPUT 1 (Tira Principal)",
+    "OUTPUT 2",
+    "OUTPUT 3",
+    "OUTPUT 4",
+    "OUTPUT 5",
+    "OUTPUT 6"
+  ],
+  "ordenes_salidas": [
+    "RGBW",
+    "RGBW",
+    "RGBW",
+    "RGBW",
+    "RGBW",
+    "RGBW"
+  ],
+  "colores_salidas": [
+    "#ff2e58",
+    "#0066ff",
+    "#00ff66",
+    "#ffaa00",
+    "#cc00ff",
+    "#00ffff"
+  ]
+}

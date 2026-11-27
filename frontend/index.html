@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="es" data-tema="obsidiana">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LuminaDMX Studio Pro — Control DMX512 y Música</title>
+  <link rel="stylesheet" href="/css/estilos.css?v=6" />
+</head>
+<body>
+  <div class="contenedor-app">
+    <!-- BARRA SUPERIOR -->
+    <header class="barra-superior">
+      <div class="marca">
+        <div class="logo-pulso"></div>
+        <div>
+          <h1>LuminaDMX <span>Studio Pro</span></h1>
+          <p class="subtitulo" id="subtituloSistema">Decodificador 24CH (A001) • uDMX 40Hz</p>
+        </div>
+      </div>
+
+      <!-- SIMULADOR VISUAL 6 TIRAS LED (OUT 1 - OUT 6) -->
+      <div class="simulador-led-contenedor" title="Vista previa en tiempo real de las 6 salidas (Canales 1-24)">
+        <span class="etiqueta-mini" id="etiquetaPreviewOut1">6 TIRAS EN VIVO (OUT 1 – OUT 6)</span>
+        <div id="gridPreview6Tiras" class="grid-preview-6-tiras">
+          <div class="mini-tira" data-out="1"><div class="luz-tira" id="tiraLed1"></div><span>1</span></div>
+          <div class="mini-tira" data-out="2"><div class="luz-tira" id="tiraLed2"></div><span>2</span></div>
+          <div class="mini-tira" data-out="3"><div class="luz-tira" id="tiraLed3"></div><span>3</span></div>
+          <div class="mini-tira" data-out="4"><div class="luz-tira" id="tiraLed4"></div><span>4</span></div>
+          <div class="mini-tira" data-out="5"><div class="luz-tira" id="tiraLed5"></div><span>5</span></div>
+          <div class="mini-tira" data-out="6"><div class="luz-tira" id="tiraLed6"></div><span>6</span></div>
+        </div>
+        <span id="valoresPreviewTexto" class="valores-mini">OUT1 → R:0 G:0 B:0 W:0</span>
+      </div>
+
+      <!-- CONTROLES GLOBALES -->
+      <div class="controles-globales">
+        <div class="estado-hardware" id="indicadorHardware">
+          <span class="punto-estado" id="puntoHardware"></span>
+          <span id="textoHardware">Conectando...</span>
+          <button id="botonReconectar" class="btn-icono" title="Reconectar adaptador uDMX">↻</button>
+        </div>
+
+        <div class="maestro-caja">
+          <label for="sliderMaestro">MAESTRO <strong id="textoMaestro">100%</strong></label>
+          <input type="range" id="sliderMaestro" min="0" max="100" value="100" />
+        </div>
+
+        <button id="botonBlackout" class="btn-blackout" title="Atajo: Barra Espaciadora">BLACKOUT</button>
+      </div>
+    </header>
+
+    <!-- BARRA DE PADS EN VIVO Y TAP TEMPO -->
+    <div class="barra-vivo">
+      <div class="grupo-vivo">
+        <button id="padFlashBlanco" class="btn-pad flash" title="Mantén presionado o pulsa tecla F">⚡ FLASH BLANCO [F]</button>
+        <button id="padEstroboVivo" class="btn-pad estrobo" title="Mantén presionado o pulsa tecla S">💥 ESTROBO [S]</button>
+      </div>
+      <div class="grupo-bpm">
+        <button id="botonTapTempo" class="btn-pad tap" title="Pulsa al ritmo de la música o tecla T">🥁 TAP TEMPO [T]</button>
+        <div class="caja-bpm">
+          <input type="number" id="inputBpm" min="40" max="220" value="120" />
+          <span>BPM</span>
+        </div>
+      </div>
+      <div class="atajos-info">
+        Atajos: <kbd>Espacio</kbd> Blackout • <kbd>F</kbd> Flash • <kbd>S</kbd> Estrobo • <kbd>T</kbd> Tap • <kbd>1-5</kbd> Escenas
+      </div>
+    </div>
+
+    <!-- NAVEGACIÓN DE PESTAÑAS -->
+    <nav class="barra-pestanas">
+      <button class="pestana activa" data-pestana="musica">🎵 Música + Luces</button>
+      <button class="pestana" data-pestana="rgbw">🎨 RGBW y Escenas</button>
+      <button class="pestana" data-pestana="efectos">✨ Efectos (12)</button>
+      <button class="pestana" data-pestana="secuencias">🎬 Secuencias</button>
+      <button class="pestana" data-pestana="consola24">🎚️ Consola 24CH</button>
+      <button class="pestana" data-pestana="config">⚙️ Configuración</button>
+      <div class="separador-nav"></div>
+      <div class="modo-badge" id="badgeModo">MODO: MANUAL</div>
+      <button id="botonApagarTodo" class="btn-secundario">Apagar Canales</button>
+    </nav>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="area-contenido">
+      <!-- ==================== PESTAÑA 1: MÚSICA + LUCES ==================== -->
+      <section id="pestana-musica" class="panel-pestana activo">
+        <div class="rejilla-musica">
+          <!-- Columna Izquierda: Fuentes de Audio y Reproductor -->
+          <div class="tarjeta">
+            <h2>1. Fuente de Música</h2>
+            <div class="fuentes-audio-botones">
+              <button id="botonAudioSistema" class="btn-morado" title="Escucha directamente Spotify, YouTube, Apple Music, VLC o cualquier app de Windows con 1 clic">
+                🎧 Spotify / YouTube / PC (1 Clic)
+              </button>
+              <button id="botonDetenerAudio" class="btn-peligro-suave" disabled>⏹ Detener Audio</button>
+              <label class="btn-primario btn-cargar">
+                📂 Cargar MP3 / WAV
+                <input type="file" id="inputArchivosAudio" accept="audio/*" multiple hidden />
+              </label>
+              <button id="botonMicrofono" class="btn-acento">🎙️ Micrófono en Vivo</button>
+            </div>
+
+            <!-- Selector de salida de audio Windows (WASAPI Loopback) -->
+            <div class="subbloque" style="margin-top: 0; margin-bottom: 10px;">
+              <div class="cabecera-mini">
+                <span>🔊 Salida de Windows (Spotify/YT):</span>
+                <select id="selectorDispositivoSistema" class="select-oscuro mini" style="max-width: 240px;">
+                  <option value="">Automático (Bocinas activas)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Reproductor Local con Drag & Drop -->
+            <div class="reproductor-caja" id="zonaDropAudio">
+              <div class="info-pista">
+                <span id="nombrePistaActual">Arrastra aquí tus MP3/WAV o haz clic en Cargar</span>
+                <span id="tiempoPista">00:00 / 00:00</span>
+              </div>
+              <input type="range" id="barraProgresoAudio" min="0" max="100" value="0" step="0.1" />
+              <div class="controles-reproductor">
+                <button id="btnAnteriorPista" class="btn-mini">⏮</button>
+                <button id="btnPlayPausa" class="btn-primario">▶ Reproducir</button>
+                <button id="btnSiguientePista" class="btn-mini">⏭</button>
+                <div class="volumen-caja">
+                  <span>🔊</span>
+                  <input type="range" id="sliderVolumenAudio" min="0" max="100" value="85" />
+                </div>
+              </div>
+              <ul id="listaReproduccion" class="lista-pistas"></ul>
+            </div>
+
+            <!-- Personalización de Paleta Musical -->
+            <div class="subbloque">
+              <div class="cabecera-mini">
+                <span>🎨 Paleta de Colores Musical:</span>
+                <select id="selectorPaletaAudio" class="select-oscuro mini">
+                  <option value="neon">Neón Cyberpunk</option>
+                  <option value="fuego">Fuego / Tropical</option>
+                  <option value="oceano">Océano / Hielo</option>
+                  <option value="rave">Rave Morado / Verde</option>
+                  <option value="arcoiris">Arcoíris Total</option>
+                  <option value="personalizada">✨ Personalizada (3 Colores)</option>
+                </select>
+              </div>
+              <div id="cajaColoresPersonalizados" class="fila-colores-propios oculto">
+                <label>Color 1 <input type="color" id="colorAudio1" value="#ff0055" /></label>
+                <label>Color 2 <input type="color" id="colorAudio2" value="#00e5a0" /></label>
+                <label>Color 3 <input type="color" id="colorAudio3" value="#0077ff" /></label>
+              </div>
+            </div>
+
+            <!-- Color Fijo Propio por cada una de las 6 Tiras (OUT 1..6) -->
+            <div class="subbloque">
+              <div class="cabecera-mini">
+                <span>💡 Color Fijo por Tira (1 color por cada salida LED):</span>
+              </div>
+              <div class="fila-6-colores" id="barraColores6Tiras">
+                <label>OUT1 <input type="color" class="picker-color-tira" data-tira="0" value="#ff0033" /></label>
+                <label>OUT2 <input type="color" class="picker-color-tira" data-tira="1" value="#0066ff" /></label>
+                <label>OUT3 <input type="color" class="picker-color-tira" data-tira="2" value="#00ff66" /></label>
+                <label>OUT4 <input type="color" class="picker-color-tira" data-tira="3" value="#ffaa00" /></label>
+                <label>OUT5 <input type="color" class="picker-color-tira" data-tira="4" value="#cc00ff" /></label>
+                <label>OUT6 <input type="color" class="picker-color-tira" data-tira="5" value="#00ffff" /></label>
+              </div>
+            </div>
+
+            <audio id="elementoAudio" crossorigin="anonymous"></audio>
+          </div>
+
+          <!-- Columna Derecha: Visualizador FFT y Modos Reactivos -->
+          <div class="tarjeta">
+            <div class="cabecera-visualizador">
+              <h2>2. Analizador, Filtro Anti-Ruido y Modos</h2>
+              <div class="badges-audio-top">
+                <span class="badge-puerta" id="indicadorPuerta">SILENCIO</span>
+                <div class="indicador-beat" id="indicadorBeat">GOLPE</div>
+              </div>
+            </div>
+
+            <!-- Presets rápidos de calibración de audio -->
+            <div class="barra-presets-audio">
+              <button id="btnCalibrarRuido" class="btn-calibrar" title="Escucha 2 segundos el cuarto y ajusta la puerta de ruido automáticamente">
+                🎯 Calibrar Ruido (2s)
+              </button>
+              <button class="btn-preset-audio" data-preset-audio="microfono">🏠 Micrófono</button>
+              <button class="btn-preset-audio" data-preset-audio="directo">🎧 MP3 / Spotify</button>
+              <button class="btn-preset-audio" data-preset-audio="fiesta">🎉 Fiesta Fuerte</button>
+              <button class="btn-preset-audio" data-preset-audio="aplausos">👏 Aplausos</button>
+            </div>
+
+            <canvas id="canvasEspectro" width="600" height="150"></canvas>
+
+            <!-- Medidores de Bandas -->
+            <div class="medidores-bandas">
+              <div class="medidor">
+                <span>BAJOS (R)</span>
+                <div class="barra-fondo"><div id="barraBajos" class="barra-relleno rojo"></div></div>
+              </div>
+              <div class="medidor">
+                <span>MEDIOS (G)</span>
+                <div class="barra-fondo"><div id="barraMedios" class="barra-relleno verde"></div></div>
+              </div>
+              <div class="medidor">
+                <span>AGUDOS (B)</span>
+                <div class="barra-fondo"><div id="barraAgudos" class="barra-relleno azul"></div></div>
+              </div>
+            </div>
+
+            <!-- 12 Modos Reactivos -->
+            <div class="grupo-control">
+              <label class="etiqueta-bloque">Modo de Reacción Lumínica (12 modos):</label>
+              <div class="selector-modos-audio" id="selectorModosAudio">
+                <button class="chip-modo" data-modo-audio="apagado_enciende">💡 Apagado → Enciende</button>
+                <button class="chip-modo activo" data-modo-audio="apagado_cambia">✨ Apagado → Enciende y Cambia</button>
+                <button class="chip-modo" data-modo-audio="fijo_cambia_golpe">🎨 Fijo → Cambia en Golpe</button>
+                <button class="chip-modo" data-modo-audio="solo_bombo">🥁 Solo Bombo / Bajos</button>
+                <button class="chip-modo" data-modo-audio="espectro">🌈 Espectro RGB + Beat</button>
+                <button class="chip-modo" data-modo-audio="club">🪩 Club / Fiesta</button>
+                <button class="chip-modo" data-modo-audio="estrobo_beat">⚡ Estrobo en Golpes</button>
+                <button class="chip-modo" data-modo-audio="semaforo_volumen">📊 Nivel Volumen (VU)</button>
+                <button class="chip-modo" data-modo-audio="energia">🔥 Pulso Cálido</button>
+                <button class="chip-modo" data-modo-audio="dual_bajo_agudo">🌓 Dual Bajo / Agudo</button>
+                <button class="chip-modo" data-modo-audio="aplauso_switch">👏 Switch por Aplauso</button>
+                <button class="chip-modo" data-modo-audio="onda_chill">🌊 Chill / Lo-Fi</button>
+              </div>
+            </div>
+
+            <!-- Ajustes DSP finos -->
+            <div class="rejilla-ajustes-audio">
+              <div class="ajuste-slider">
+                <label>🟠 Puerta de Ruido (Silencio) <span id="valPuertaRuido">22%</span></label>
+                <input type="range" id="sliderPuertaRuido" min="0" max="65" step="1" value="22" />
+              </div>
+              <div class="ajuste-slider">
+                <label>🟢 Umbral de Golpe / Cambio <span id="valUmbralDisparo">45%</span></label>
+                <input type="range" id="sliderUmbralDisparo" min="10" max="90" step="1" value="45" />
+              </div>
+              <div class="ajuste-slider">
+                <label>🎚️ Ganancia de Entrada <span id="valGananciaEntrada">0.9x</span></label>
+                <input type="range" id="sliderGananciaEntrada" min="0.3" max="3.0" step="0.1" value="0.9" />
+              </div>
+              <div class="ajuste-slider">
+                <label>⏱️ Caída / Apagado (Decay) <span id="valCaida">80%</span></label>
+                <input type="range" id="sliderCaida" min="45" max="95" step="1" value="80" />
+              </div>
+              <div class="ajuste-slider">
+                <label>⏳ Espera entre Cambios <span id="valCooldown">260 ms</span></label>
+                <input type="range" id="sliderCooldown" min="100" max="1500" step="20" value="260" />
+              </div>
+              <div class="ajuste-slider">
+                <label>🌙 Brillo Mínimo Ambiental <span id="valBrilloMin">0</span></label>
+                <input type="range" id="sliderBrilloMin" min="0" max="100" step="5" value="0" />
+              </div>
+            </div>
+
+            <!-- Filtro de Frecuencia y Auto-Ganancia -->
+            <div class="fila-filtros-audio">
+              <div class="fila-dist">
+                <span>🎯 Escuchar solo:</span>
+                <select id="selectorFiltroFrecuencia" class="select-oscuro mini">
+                  <option value="solo_bajos" selected>Solo Bajos / Bombo (Ignora voces)</option>
+                  <option value="musical">Rango Musical Balanceado</option>
+                  <option value="voz_agudos">Voz / Aplausos / Agudos</option>
+                  <option value="todas">Todo el Espectro</option>
+                </select>
+              </div>
+              <label class="check-inline">
+                <input type="checkbox" id="checkAgc" /> Auto-Ganancia (AGC)
+              </label>
+            </div>
+
+            <div class="grupo-salidas-inline">
+              <div class="fila-dist">
+                <span>🔀 Intercalado / 6 Tiras:</span>
+                <select id="selectorDistribucionAudio" class="select-oscuro mini">
+                  <option value="personalizado_por_tira" selected>🎛️ Personalizado por Tira / Grupos (Recomendado)</option>
+                  <option value="uniforme">Uniforme (Todas iguales)</option>
+                  <option value="color_propio">Color Propio Fijo (Solo cambia intensidad)</option>
+                  <option value="intercalado_1a1">Intercalado 1→2→3→4→5→6 (Con color propio)</option>
+                  <option value="pares_impares">Alternar Impares (1-3-5) vs Pares (2-4-6)</option>
+                  <option value="ping_pong">Ping-Pong Ida y Vuelta (1→6→1)</option>
+                  <option value="aleatorio_tira">Tira Aleatoria en cada golpe</option>
+                  <option value="bandas_6">Ecualizador 6 Bandas (1 tira por frecuencia)</option>
+                  <option value="vu_6_tiras">Barra de Volumen 6 Tiras (VU-Meter)</option>
+                </select>
+              </div>
+              <div class="chips-salidas" id="chipsSalidasAudio"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- MATRIZ INDIVIDUAL Y POR CONJUNTOS DE LAS 6 TIRAS -->
+        <div class="tarjeta tarjeta-matriz-tiras">
+          <div class="cabecera-seccion">
+            <div>
+              <h2>3. Personalización Individual y por Conjuntos (6 Tiras / Salidas)</h2>
+              <p class="ayuda-mini">Configura cada salida por separado (ej. OUT 1-2 solo Bajos en color fijo, OUT 3-4 Medios, OUT 5-6 Agudos o luz ambiental fija).</p>
+            </div>
+            <button id="btnUsarMatrizTiras" class="btn-acento">✓ Activar Modo por Tira</button>
+          </div>
+
+          <!-- Presets de combinaciones rápidas (1 clic) -->
+          <div class="barra-combos-tiras" id="barraCombosTiras">
+            <button class="btn-combo-tira" data-combo="ecualizador6">🎛️ Ecualizador 6 Bandas (Color Fijo)</button>
+            <button class="btn-combo-tira" data-combo="bajos_vs_agudos">🥁 Bajos (1-3) vs Agudos (4-6)</button>
+            <button class="btn-combo-tira" data-combo="impares_pares">⚖️ Impares Bombo / Pares Voces</button>
+            <button class="btn-combo-tira" data-combo="club_sidechain">🪩 Club Sidechain (Bombo + Bombeo)</button>
+            <button class="btn-combo-tira" data-combo="ambiente_acento">🏠 Ambiente Fijo (1-2) + Música (3-6)</button>
+            <button class="btn-combo-tira" data-combo="todas_cambia_golpe">✨ Todas Cambian en Golpe</button>
+            <button class="btn-combo-tira" data-combo="todas_un_color">💡 Color Fijo por Tira (Solo Intensidad)</button>
+          </div>
+
+          <!-- Edición en conjunto por Grupo -->
+          <div class="barra-edicion-grupo">
+            <strong>Editar Conjunto:</strong>
+            <select id="selectGrupoMasivo" class="select-oscuro mini">
+              <option value="TODAS">Todas las tiras (1-6)</option>
+              <option value="A">Grupo A</option>
+              <option value="B">Grupo B</option>
+              <option value="C">Grupo C</option>
+              <option value="IMPARES">Impares (OUT 1, 3, 5)</option>
+              <option value="PARES">Pares (OUT 2, 4, 6)</option>
+            </select>
+            <select id="selectBandaMasivo" class="select-oscuro mini">
+              <option value="">-- Banda --</option>
+              <option value="sub_bajos">Sub-Bajos (28-85Hz)</option>
+              <option value="bajos">Bajos / Bombo</option>
+              <option value="medios_bajos">Medios-Bajos</option>
+              <option value="medios">Medios / Voces</option>
+              <option value="agudos">Agudos / Platillos</option>
+              <option value="todo">Todo el Espectro</option>
+            </select>
+            <select id="selectColorModoMasivo" class="select-oscuro mini">
+              <option value="">-- Modo Color --</option>
+              <option value="color_fijo">1 Color Fijo (Solo Intensidad)</option>
+              <option value="cambia_golpe">Cambia Color en Golpe</option>
+              <option value="espectro">Espectro Dinámico</option>
+            </select>
+            <select id="selectReaccionMasivo" class="select-oscuro mini">
+              <option value="">-- Reacción --</option>
+              <option value="apagado_enciende">Apagado → Enciende</option>
+              <option value="pulso_golpe">Solo Pulso en Golpe</option>
+              <option value="invertido">Invertido (Sidechain)</option>
+              <option value="estrobo_golpe">Estrobo en Golpe</option>
+              <option value="fijo_brillo">Fijo Constante</option>
+            </select>
+            <button id="btnAplicarConjunto" class="btn-primario">Aplicar al Conjunto</button>
+          </div>
+
+          <!-- Grid de 6 tarjetas editables -->
+          <div id="gridMatriz6Tiras" class="grid-matriz-6"></div>
+        </div>
+      </section>
+
+      <!-- ==================== PESTAÑA 2: RGBW Y ESCENAS ==================== -->
+      <section id="pestana-rgbw" class="panel-pestana">
+        <div class="rejilla-doble">
+          <div class="tarjeta">
+            <div class="cabecera-seccion">
+              <h2>Control Directo RGBW</h2>
+              <select id="selectorSalidaRGBW" class="select-oscuro"></select>
+            </div>
+
+            <div class="picker-fila">
+              <input type="color" id="selectorColorHTML" value="#ff0055" />
+              <div class="colores-rapidos" id="paletaColoresRapidos"></div>
+            </div>
+
+            <div class="sliders-rgbw">
+              <div class="fila-fader-h">
+                <span class="tag-canal r">R (CH1)</span>
+                <input type="range" id="faderR" min="0" max="255" value="0" class="slider-r" />
+                <span class="num-canal" id="numR">0</span>
+              </div>
+              <div class="fila-fader-h">
+                <span class="tag-canal g">G (CH2)</span>
+                <input type="range" id="faderG" min="0" max="255" value="0" class="slider-g" />
+                <span class="num-canal" id="numG">0</span>
+              </div>
+              <div class="fila-fader-h">
+                <span class="tag-canal b">B (CH3)</span>
+                <input type="range" id="faderB" min="0" max="255" value="0" class="slider-b" />
+                <span class="num-canal" id="numB">0</span>
+              </div>
+              <div class="fila-fader-h">
+                <span class="tag-canal w">W (CH4)</span>
+                <input type="range" id="faderW" min="0" max="255" value="0" class="slider-w" />
+                <span class="num-canal" id="numW">0</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="tarjeta">
+            <h2>Escenas Guardadas (Teclas 1-5)</h2>
+            <div class="formulario-escena">
+              <input type="text" id="inputNombreEscena" placeholder="Nombre de la escena (ej. Ambiente Fiesta)" />
+              <button id="botonGuardarEscena" class="btn-primario">💾 Guardar Actual</button>
+            </div>
+            <div id="gridEscenas" class="grid-escenas"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PESTAÑA 3: EFECTOS AUTOMÁTICOS ==================== -->
+      <section id="pestana-efectos" class="panel-pestana">
+        <div class="tarjeta">
+          <div class="cabecera-seccion">
+            <h2>Motor de Efectos Internos (12 Efectos)</h2>
+            <div class="controles-efecto-barra">
+              <label class="color-efecto-tag">Primario <input type="color" id="colorEfectoPrimario" value="#ff0066" /></label>
+              <label class="color-efecto-tag">Secundario <input type="color" id="colorEfectoSecundario" value="#0088ff" /></label>
+              <div class="control-velocidad">
+                <label for="sliderVelocidadEfecto">Velocidad: <strong id="textoVelocidadEfecto">50%</strong></label>
+                <input type="range" id="sliderVelocidadEfecto" min="1" max="100" value="50" />
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-efectos" id="gridEfectos">
+            <button class="tarjeta-efecto" data-efecto="arcoiris">
+              <span class="icono-efecto">🌈</span><strong>Arcoíris Fluido</strong><small>Transición continua HSV</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="respiracion">
+              <span class="icono-efecto">🌬️</span><strong>Respiración Dual</strong><small>Usa color Primario y Secundario</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="estrobo">
+              <span class="icono-efecto">⚡</span><strong>Estrobo Color</strong><small>Destellos con color Primario</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="policia">
+              <span class="icono-efecto">🚨</span><strong>Baliza Policía</strong><small>Alternancia Rojo / Azul</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="fuego">
+              <span class="icono-efecto">🔥</span><strong>Fuego / Chimenea</strong><small>Parpadeo cálido orgánico</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="oceano">
+              <span class="icono-efecto">🌊</span><strong>Océano Profundo</strong><small>Ondas azul y turquesa</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="aurora">
+              <span class="icono-efecto">🌌</span><strong>Aurora Boreal</strong><small>Verdes, cian y violeta suave</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="atardecer">
+              <span class="icono-efecto">🌇</span><strong>Atardecer</strong><small>Ámbar, naranja y magenta</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="tormenta">
+              <span class="icono-efecto">⛈️</span><strong>Tormenta Eléctrica</strong><small>Cielo oscuro con relámpagos</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="latido">
+              <span class="icono-efecto">💓</span><strong>Latido (Heartbeat)</strong><small>Doble pulso con color Primario</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="persecucion">
+              <span class="icono-efecto">🏃</span><strong>Persecución (Chase)</strong><small>Recorre las salidas activas</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="fiesta">
+              <span class="icono-efecto">🎉</span><strong>Fiesta Aleatoria</strong><small>Saltos de color neón</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="fijo_colores_propios">
+              <span class="icono-efecto">🎨</span><strong>Color Fijo por Tira</strong><small>Cada tira OUT 1-6 en su color</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="intercalado_secuencial">
+              <span class="icono-efecto">🔁</span><strong>Intercalado 1→6</strong><small>Salta tira por tira en su color</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="intercalado_pares">
+              <span class="icono-efecto">⚖️</span><strong>Pares vs Impares</strong><small>Alterna 1-3-5 y 2-4-6</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="intercalado_pingpong">
+              <span class="icono-efecto">🏓</span><strong>Ping-Pong 1↔6</strong><small>Ida y vuelta con color propio</small>
+            </button>
+            <button class="tarjeta-efecto detener" data-efecto="ninguno">
+              <span class="icono-efecto">⏹️</span><strong>Detener Efecto</strong><small>Volver a control manual</small>
+            </button>
+          </div>
+
+          <div class="grupo-salidas-inline" style="margin-top: 18px;">
+            <span>Salidas activas para efectos y pads en vivo:</span>
+            <div class="chips-salidas" id="chipsSalidasEfectos"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PESTAÑA 4: SECUENCIAS (CHASER) ==================== -->
+      <section id="pestana-secuencias" class="panel-pestana">
+        <div class="rejilla-doble">
+          <!-- Lista de secuencias guardadas -->
+          <div class="tarjeta">
+            <div class="cabecera-seccion">
+              <h2>Secuencias / Shows Guardados</h2>
+              <div class="grupo-vivo">
+                <button id="btnSiguientePaso" class="btn-secundario" title="Avanzar manualmente al siguiente paso">⏭ Siguiente Paso</button>
+                <button id="btnDetenerSecuencia" class="btn-peligro-suave">⏹ Detener</button>
+              </div>
+            </div>
+            <div id="listaSecuencias" class="lista-secuencias"></div>
+          </div>
+
+          <!-- Constructor de nueva secuencia -->
+          <div class="tarjeta">
+            <h2>Crear Nueva Secuencia (Chaser)</h2>
+            <div class="formulario-escena">
+              <input type="text" id="inputNombreSecuencia" placeholder="Nombre del show (ej. Show Cumpleaños)" />
+              <label class="check-inline">
+                <input type="checkbox" id="checkSincronizarBpm" /> Sincronizar con BPM
+              </label>
+            </div>
+
+            <div class="constructor-paso">
+              <select id="selectEscenaPaso" class="select-oscuro"></select>
+              <input type="number" id="inputDuracionPaso" min="0.3" max="60" step="0.1" value="2.0" title="Duración (segundos o pulsos BPM)" />
+              <input type="number" id="inputFadePaso" min="0" max="30" step="0.1" value="0.6" title="Tiempo de transición suave (Fade en segundos)" />
+              <button id="btnAgregarPaso" class="btn-acento">+ Paso</button>
+            </div>
+            <p class="ayuda-mini">Columnas: Escena • Duración (seg / pulsos BPM) • Crossfade (seg)</p>
+
+            <ul id="listaPasosBorrador" class="lista-pasos"></ul>
+
+            <button id="btnGuardarSecuencia" class="btn-primario" style="width: 100%; margin-top: 10px;">
+              💾 Guardar Secuencia
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PESTAÑA 5: CONSOLA 24 CANALES ==================== -->
+      <section id="pestana-consola24" class="panel-pestana">
+        <div class="tarjeta">
+          <div class="cabecera-seccion">
+            <h2>Consola Completa — 24 Canales DMX (A001 - A024)</h2>
+            <button id="botonFull24" class="btn-secundario">Subir Todos (255)</button>
+          </div>
+          <div id="gridFaders24" class="grid-faders-24"></div>
+        </div>
+      </section>
+
+      <!-- ==================== PESTAÑA 6: CONFIGURACIÓN Y RED ==================== -->
+      <section id="pestana-config" class="panel-pestana">
+        <div class="rejilla-doble">
+          <div class="tarjeta">
+            <h2>Ajustes del Sistema y Apariencia</h2>
+
+            <div class="bloque-config">
+              <label>🎨 Tema Visual de la Consola:</label>
+              <select id="selectTemaUI" class="select-oscuro">
+                <option value="obsidiana">Obsidiana Neón (Azul / Verde)</option>
+                <option value="morado">Medianoche Cyberpunk (Morado / Rosa)</option>
+                <option value="ambar">Estudio Ámbar (Cálido / Dorado)</option>
+                <option value="matriz">Matriz Técnica (Verde Esmeralda)</option>
+              </select>
+            </div>
+
+            <div class="bloque-config">
+              <label>⚡ Frecuencia de Refresco DMX: <strong id="valFrecuenciaDMX">40 Hz</strong></label>
+              <input type="range" id="sliderFrecuenciaDMX" min="15" max="44" value="40" />
+              <small class="ayuda-mini">40 Hz es ideal para uDMX. Bájalo a 25-30 Hz si notas parpadeo en tiras largas.</small>
+            </div>
+
+            <div class="bloque-config">
+              <label class="check-inline grande">
+                <input type="checkbox" id="checkCurvaGamma" />
+                Activar Curva Gamma 2.2 (Atenuación visual suave para LEDs)
+              </label>
+              <small class="ayuda-mini">Compensa la percepción del ojo humano para que los niveles bajos (1-50) se desvanezcan suavemente.</small>
+            </div>
+
+            <div class="caja-lan">
+              <h3>📱 Control desde tu Celular o Tablet (Red Wi-Fi)</h3>
+              <p class="ayuda-mini">Abre esta dirección en el navegador de tu teléfono conectado al mismo Wi-Fi:</p>
+              <div class="fila-lan">
+                <code id="textoUrlLan">Cargando IP local...</code>
+                <button id="btnCopiarLan" class="btn-secundario">📋 Copiar</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tarjeta">
+            <h2>Personalización de Salidas (Decodificador 24CH)</h2>
+            <p class="ayuda-mini" style="margin-bottom: 12px;">
+              Asigna un nombre a cada tira y corrige el orden de colores si tu tira LED tiene Rojo/Verde invertidos (ej. GRBW).
+            </p>
+            <div id="tablaSalidasConfig" class="tabla-salidas"></div>
+            <button id="btnGuardarConfig" class="btn-primario" style="width: 100%; margin-top: 14px;">
+              💾 Guardar Configuración
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/js/motor_audio.js?v=6"></script>
+  <script src="/js/aplicacion.js?v=6"></script>
+</body>
+</html>

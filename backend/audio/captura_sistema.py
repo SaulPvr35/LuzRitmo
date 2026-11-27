@@ -1,0 +1,674 @@
+"""
+Capturador nativo de audio del sistema en Windows 11 mediante WASAPI Loopback (pyaudiowpatch + NumPy FFT).
+Permite sincronizar las luces DMX con Spotify, YouTube, Apple Music, VLC o cualquier app de Windows
+con 1 solo clic, sin compartir pantalla, sin micrófono y sin acople acústico.
+"""
+
+import math
+import random
+import threading
+import time
+
+import numpy as np
+
+try:
+    import pyaudiowpatch as pyaudio
+except ImportError:
+    pyaudio = None
+
+
+PALETAS_BACKEND = {
+    "neon": [
+        (255, 0, 85, 0),
+        (0, 240, 170, 0),
+        (0, 110, 255, 0),
+        (200, 0, 255, 0),
+        (255, 190, 0, 0),
+    ],
+    "fuego": [
+        (255, 20, 0, 0),
+        (255, 95, 0, 15),
+        (255, 185, 0, 30),
+        (255, 45, 25, 0),
+    ],
+    "oceano": [
+        (0, 80, 255, 0),
+        (0, 210, 255, 20),
+        (0, 255, 160, 0),
+        (70, 40, 255, 0),
+    ],
+    "rave": [
+        (180, 0, 255, 0),
+        (0, 255, 80, 0),
+        (255, 0, 180, 0),
+        (0, 220, 255, 0),
+    ],
+    "arcoiris": [
+        (255, 0, 0, 0),
+        (255, 150, 0, 0),
+        (0, 255, 0, 0),
+        (0, 255, 255, 0),
+        (0, 60, 255, 0),
+        (190, 0, 255, 0),
+    ],
+}
+
+
+def _hex_a_rgbw(color_hex):
+    try:
+        limpio = str(color_hex or "#ff0055").lstrip("#")
+        if len(limpio) == 6:
+            return (
+                int(limpio[0:2], 16),
+                int(limpio[2:4], 16),
+                int(limpio[4:6], 16),
+                0,
+            )
+    except Exception:
+        pass
+    return (255, 0, 85, 0)
+
+
+class CapturadorAudioSistema:
+    """Captura audio digital de salida de Windows (WASAPI Loopback) y alimenta directamente al MotorDMX."""
+
+    def __init__(self, motor_dmx):
+        self.motor_dmx = motor_dmx
+        self.activo = False
+        self.dispositivo_actual_indice = None
+        self.dispositivo_actual_nombre = ""
+        self.ultimo_error = ""
+
+        # Parámetros sincronizados con la interfaz web
+        self.modo_reactivo = "apagado_cambia"
+        self.paleta_activa = "neon"
+        self.colores_personalizados = ["#ff0055", "#00e5a0", "#0077ff"]
+        self.distribucion_salidas = "uniforme"
+        self.puerta_ruido = 0.14
+        self.umbral_disparo = 0.38
+        self.ganancia_entrada = 1.0
+        self.filtro_frecuencia = "solo_bajos"
+        self.velocidad_caida = 0.80
+        self.cooldown_cambio_ms = 240
+        self.brillo_minimo = 0
+        self.agc_activo = True
+
+        # Estado interno DSP
+        self._candado = threading.Lock()
+        self._hilo_captura = None
+        self._historial_energia = [0.0] * 28
+        self._indice_historial = 0
+        self._ultimo_golpe_ms = 0.0
+        self._envolvente = 0.0
+        self._pulso_golpe = 0.0
+        self._puerta_abierta = False
+        self._indice_color = 0
+        self._indice_salida_beat = 0
+        self._tira_aleatoria = 0
+        self._estado_switch = False
+        self._pico_agc = 0.35
+        self._color_suavizado = [0.0, 0.0, 0.0, 0.0]
+        self._env_por_tira = [0.0] * 6
+        self._pulso_por_tira = [0.0] * 6
+        self._color_idx_por_tira = [0, 1, 2, 3, 4, 0]
+        self._ultimo_golpe_tira_ms = [0.0] * 6
+
+        # Calibración
+        self._calibrando = False
+        self._muestras_calibracion = []
+        self._fin_calibracion_ms = 0.0
+
+        # Telemetría para el visualizador Canvas del navegador
+        self.telemetria = {
+            "activo": False,
+            "dispositivo": "",
+            "barras": [0] * 64,
+            "bajos": 0.0,
+            "medios": 0.0,
+            "agudos": 0.0,
+            "nivel": 0.0,
+            "puerta_abierta": False,
+            "es_golpe": False,
+            "calibrando": False,
+            "puerta_ruido": self.puerta_ruido,
+            "umbral_disparo": self.umbral_disparo,
+        }
+
+    def disponible(self):
+        return pyaudio is not None
+
+    def listar_dispositivos_loopback(self):
+        """Devuelve la lista de dispositivos WASAPI Loopback (bocinas/audífonos) de Windows."""
+        if pyaudio is None:
+            return []
+
+        lista = []
+        instancia = pyaudio.PyAudio()
+        try:
+            wasapi_info = instancia.get_host_api_info_by_type(pyaudio.paWASAPI)
+            salida_defecto = instancia.get_device_info_by_index(
+                wasapi_info["defaultOutputDevice"]
+            )
+            nombre_defecto = salida_defecto.get("name", "")
+
+            for disp in instancia.get_loopback_device_info_generator():
+                es_defecto = nombre_defecto and (nombre_defecto in disp.get("name", ""))
+                lista.append(
+                    {
+                        "indice": int(disp["index"]),
+                        "nombre": str(disp["name"]),
+                        "frecuencia": int(disp["defaultSampleRate"]),
+                        "canales": int(disp["maxInputChannels"]),
+                        "por_defecto": bool(es_defecto),
+                    }
+                )
+        except Exception as err:
+            self.ultimo_error = str(err)
+        finally:
+            instancia.terminate()
+        return lista
+
+    def actualizar_parametros(self, params):
+        """Actualiza en caliente los parámetros DSP desde la interfaz web."""
+        with self._candado:
+            if "modo_reactivo" in params:
+                self.modo_reactivo = str(params["modo_reactivo"])
+            if "paleta_activa" in params:
+                self.paleta_activa = str(params["paleta_activa"])
+            if "colores_personalizados" in params and isinstance(params["colores_personalizados"], list):
+                self.colores_personalizados = [str(c) for c in params["colores_personalizados"][:3]]
+            if "distribucion_salidas" in params:
+                self.distribucion_salidas = str(params["distribucion_salidas"])
+            if "puerta_ruido" in params:
+                self.puerta_ruido = max(0.0, min(0.65, float(params["puerta_ruido"])))
+            if "umbral_disparo" in params:
+                self.umbral_disparo = max(0.10, min(0.90, float(params["umbral_disparo"])))
+            if "ganancia_entrada" in params:
+                self.ganancia_entrada = max(0.3, min(3.0, float(params["ganancia_entrada"])))
+            if "filtro_frecuencia" in params:
+                self.filtro_frecuencia = str(params["filtro_frecuencia"])
+            if "velocidad_caida" in params:
+                self.velocidad_caida = max(0.45, min(0.96, float(params["velocidad_caida"])))
+            if "cooldown_cambio_ms" in params:
+                self.cooldown_cambio_ms = max(100, min(1500, int(params["cooldown_cambio_ms"])))
+            if "brillo_minimo" in params:
+                self.brillo_minimo = max(0, min(100, int(params["brillo_minimo"])))
+            if "agc_activo" in params:
+                self.agc_activo = bool(params["agc_activo"])
+
+    def iniciar_calibracion(self, duracion_ms=2000):
+        if not self.activo:
+            return False
+        with self._candado:
+            self._calibrando = True
+            self._muestras_calibracion = []
+            self._fin_calibracion_ms = time.perf_counter() * 1000.0 + duracion_ms
+        return True
+
+    def iniciar(self, indice_dispositivo=None):
+        """Inicia la captura de audio WASAPI Loopback en un hilo dedicado."""
+        if pyaudio is None:
+            self.ultimo_error = "pyaudiowpatch no está instalado."
+            return False
+
+        self.detener()
+
+        dispositivos = self.listar_dispositivos_loopback()
+        if not dispositivos:
+            self.ultimo_error = "No se encontró ninguna salida de audio WASAPI Loopback en Windows."
+            return False
+
+        elegido = None
+        if indice_dispositivo is not None:
+            for d in dispositivos:
+                if d["indice"] == int(indice_dispositivo):
+                    elegido = d
+                    break
+
+        if elegido is None:
+            for d in dispositivos:
+                if d["por_defecto"]:
+                    elegido = d
+                    break
+        if elegido is None:
+            elegido = dispositivos[0]
+
+        self.dispositivo_actual_indice = elegido["indice"]
+        self.dispositivo_actual_nombre = elegido["nombre"]
+        self.ultimo_error = ""
+        self.activo = True
+
+        self._hilo_captura = threading.Thread(
+            target=self._bucle_captura,
+            args=(elegido,),
+            name="HiloAudioSistemaWASAPI",
+            daemon=True,
+        )
+        self._hilo_captura.start()
+        return True
+
+    def detener(self):
+        """Detiene la captura de audio del sistema."""
+        self.activo = False
+        self._calibrando = False
+        if self._hilo_captura and self._hilo_captura.is_alive():
+            self._hilo_captura.join(timeout=1.2)
+        self._hilo_captura = None
+        self.telemetria["activo"] = False
+        self.telemetria["barras"] = [0] * 64
+        self.telemetria["puerta_abierta"] = False
+        self.telemetria["es_golpe"] = False
+
+    def _obtener_paleta(self):
+        if self.paleta_activa == "personalizada":
+            return [_hex_a_rgbw(c) for c in self.colores_personalizados]
+        return PALETAS_BACKEND.get(self.paleta_activa, PALETAS_BACKEND["neon"])
+
+    def _bucle_captura(self, dispositivo):
+        instancia = pyaudio.PyAudio()
+        flujo = None
+        tasa = dispositivo["frecuencia"]
+        canales = max(1, dispositivo["canales"])
+        tamano_bloque = 1024  # ~21 ms a 48 kHz -> ~46 cuadros por segundo
+        ventana_hann = np.hanning(tamano_bloque).astype(np.float32)
+
+        try:
+            flujo = instancia.open(
+                format=pyaudio.paFloat32,
+                channels=canales,
+                rate=tasa,
+                input=True,
+                input_device_index=dispositivo["indice"],
+                frames_per_buffer=tamano_bloque,
+            )
+
+            while self.activo:
+                try:
+                    datos_crudos = flujo.read(tamano_bloque, exception_on_overflow=False)
+                except Exception:
+                    time.sleep(0.02)
+                    continue
+
+                muestras = np.frombuffer(datos_crudos, dtype=np.float32)
+                if canales > 1:
+                    muestras = muestras.reshape(-1, canales).mean(axis=1)
+
+                if len(muestras) < tamano_bloque:
+                    continue
+
+                # FFT real con ventana Hann
+                espectro = np.abs(np.fft.rfft(muestras * ventana_hann)) / (tamano_bloque * 0.25)
+                frecuencias = np.fft.rfftfreq(tamano_bloque, d=1.0 / tasa)
+
+                self._procesar_espectro(espectro, frecuencias)
+
+        except Exception as err:
+            self.ultimo_error = f"Error WASAPI Loopback: {err}"
+            self.activo = False
+        finally:
+            if flujo is not None:
+                try:
+                    flujo.stop_stream()
+                    flujo.close()
+                except Exception:
+                    pass
+            instancia.terminate()
+            self.telemetria["activo"] = False
+
+    def _energia_rango_hz(self, espectro, frecuencias, f_min, f_max):
+        mascara = (frecuencias >= f_min) & (frecuencias < f_max)
+        if not np.any(mascara):
+            return 0.0
+        # Escala logarítmica suave similar a AnalyserNode de Web Audio
+        valor = float(np.mean(espectro[mascara]))
+        if valor <= 1e-6:
+            return 0.0
+        db = 20.0 * math.log10(valor + 1e-6)
+        # Normalizar de -55 dB .. -4 dB hacia 0.0 .. 1.0
+        return max(0.0, min(1.0, (db + 55.0) / 51.0))
+
+    def _procesar_espectro(self, espectro, frecuencias):
+        ahora_ms = time.perf_counter() * 1000.0
+
+        # 6 bandas musicales precisas en Hz
+        b1 = self._energia_rango_hz(espectro, frecuencias, 28, 85)       # Sub-graves
+        b2 = self._energia_rango_hz(espectro, frecuencias, 85, 190)      # Bombo / Bajos
+        b3 = self._energia_rango_hz(espectro, frecuencias, 190, 480)     # Medios-bajos
+        b4 = self._energia_rango_hz(espectro, frecuencias, 480, 1400)    # Medios / Voz
+        b5 = self._energia_rango_hz(espectro, frecuencias, 1400, 4200)   # Medios-agudos
+        b6 = self._energia_rango_hz(espectro, frecuencias, 4200, 14000)  # Agudos / Platillos
+
+        bajos_crudo = b1 * 0.6 + b2 * 0.4
+        medios_crudo = b3 * 0.5 + b4 * 0.5
+        agudos_crudo = b5 * 0.5 + b6 * 0.5
+
+        with self._candado:
+            if self.filtro_frecuencia == "solo_bajos":
+                energia_base = bajos_crudo
+            elif self.filtro_frecuencia == "musical":
+                energia_base = bajos_crudo * 0.55 + medios_crudo * 0.32 + agudos_crudo * 0.13
+            elif self.filtro_frecuencia == "voz_agudos":
+                energia_base = medios_crudo * 0.55 + agudos_crudo * 0.45
+            else:
+                energia_base = max(bajos_crudo, medios_crudo * 0.88, agudos_crudo * 0.82)
+
+            factor_ganancia = self.ganancia_entrada
+            if self.agc_activo:
+                self._pico_agc = max(energia_base, self._pico_agc * 0.992, 0.18)
+                factor_ganancia = min(2.6, (0.76 / self._pico_agc) * (self.ganancia_entrada * 0.85))
+
+            nivel = min(1.0, energia_base * factor_ganancia)
+            bajos_esc = min(1.0, bajos_crudo * factor_ganancia)
+            medios_esc = min(1.0, medios_crudo * factor_ganancia)
+            agudos_esc = min(1.0, agudos_crudo * factor_ganancia)
+
+            bandas6 = []
+            for v in (b1, b2, b3, b4, b5, b6):
+                esc = min(1.0, v * factor_ganancia)
+                if esc < self.puerta_ruido:
+                    bandas6.append(0.0)
+                else:
+                    norm = (esc - self.puerta_ruido) / max(0.15, 1.0 - self.puerta_ruido)
+                    bandas6.append(min(1.0, norm) ** 1.85)
+
+            # Calibración
+            if self._calibrando:
+                self._muestras_calibracion.append(nivel)
+                if ahora_ms >= self._fin_calibracion_ms:
+                    self._calibrando = False
+                    max_ruido = max(self._muestras_calibracion) if self._muestras_calibracion else 0.02
+                    self.puerta_ruido = round(min(0.62, max(0.06, max_ruido + 0.08)), 2)
+                    self.umbral_disparo = round(min(0.88, max(self.puerta_ruido + 0.16, 0.28)), 2)
+
+            # Puerta de ruido con histéresis
+            umbral_cierre = max(0.0, self.puerta_ruido - 0.03)
+            if nivel >= self.puerta_ruido:
+                self._puerta_abierta = True
+            elif nivel < umbral_cierre:
+                self._puerta_abierta = False
+
+            energia_lineal = (
+                min(1.0, max(0.0, (nivel - self.puerta_ruido) / max(0.15, 1.0 - self.puerta_ruido)))
+                if self._puerta_abierta
+                else 0.0
+            )
+            energia_contraste = energia_lineal ** 2.0
+
+            # Detector de Golpe / Beat
+            promedio = sum(self._historial_energia) / len(self._historial_energia)
+            self._historial_energia[self._indice_historial] = nivel
+            self._indice_historial = (self._indice_historial + 1) % len(self._historial_energia)
+
+            es_golpe = False
+            paso_cooldown = (ahora_ms - self._ultimo_golpe_ms) >= self.cooldown_cambio_ms
+            supera_umbral = nivel >= self.umbral_disparo
+            salto_real = (nivel > promedio * 1.10) or (nivel > self.umbral_disparo + 0.18)
+
+            if self._puerta_abierta and supera_umbral and salto_real and paso_cooldown:
+                es_golpe = True
+                self._ultimo_golpe_ms = ahora_ms
+                self._pulso_golpe = 1.0
+                paleta = self._obtener_paleta()
+                self._indice_color = (self._indice_color + 1) % len(paleta)
+                self._indice_salida_beat += 1
+                self._tira_aleatoria = random.randint(0, 5)
+                self._estado_switch = not self._estado_switch
+            else:
+                self._pulso_golpe = max(0.0, self._pulso_golpe * self.velocidad_caida)
+                if self._pulso_golpe < 0.02:
+                    self._pulso_golpe = 0.0
+
+            objetivo_env = 1.0 if es_golpe else energia_contraste
+            if objetivo_env > self._envolvente:
+                self._envolvente = self._envolvente * 0.2 + objetivo_env * 0.8
+            else:
+                self._envolvente = self._envolvente * self.velocidad_caida
+                if self._envolvente < 0.015:
+                    self._envolvente = 0.0
+
+            # Calcular color y enviarlo al MotorDMX
+            bandas_dict = {
+                "sub_bajos": b1 * factor_ganancia,
+                "bajos": bajos_esc,
+                "medios_bajos": b3 * factor_ganancia,
+                "medios": medios_esc,
+                "agudos": agudos_esc,
+                "todo": nivel,
+            }
+            r, g, b, w = self._calcular_color(bajos_esc, medios_esc, agudos_esc, es_golpe, ahora_ms)
+            self._enviar_al_motor(r, g, b, w, bandas6, bandas_dict, ahora_ms)
+
+            # Construir 64 barras visuales para el canvas web (30 Hz a 12 kHz logarítmico)
+            barras = self._construir_barras_visuales(espectro, frecuencias)
+            self.telemetria = {
+                "activo": True,
+                "dispositivo": self.dispositivo_actual_nombre,
+                "barras": barras,
+                "bajos": bajos_esc if self._puerta_abierta else 0.0,
+                "medios": medios_esc if self._puerta_abierta else 0.0,
+                "agudos": agudos_esc if self._puerta_abierta else 0.0,
+                "nivel": nivel,
+                "puerta_abierta": self._puerta_abierta,
+                "es_golpe": es_golpe,
+                "calibrando": self._calibrando,
+                "puerta_ruido": self.puerta_ruido,
+                "umbral_disparo": self.umbral_disparo,
+            }
+
+    def _construir_barras_visuales(self, espectro, frecuencias):
+        # 64 bandas distribuidas de 35 Hz a 11000 Hz
+        bordes = np.geomspace(35.0, 11000.0, 65)
+        barras = []
+        for i in range(64):
+            val = self._energia_rango_hz(espectro, frecuencias, bordes[i], bordes[i + 1])
+            barras.append(int(min(255, val * 255)))
+        return barras
+
+    def _calcular_color(self, bajos, medios, agudos, es_golpe, ahora_ms):
+        paleta = self._obtener_paleta()
+        c_act = paleta[self._indice_color % len(paleta)]
+        c_alt = paleta[(self._indice_color + 1) % len(paleta)]
+        env = self._envolvente
+        pulso = self._pulso_golpe
+
+        r = g = b = w = 0.0
+
+        if self.modo_reactivo == "apagado_enciende":
+            c0 = paleta[0]
+            niv = max(pulso, env * 0.85)
+            r, g, b, w = c0[0] * niv, c0[1] * niv, c0[2] * niv, c0[3] * niv
+        elif self.modo_reactivo == "apagado_cambia":
+            niv = max(pulso, env * 0.7)
+            r, g, b, w = c_act[0] * niv, c_act[1] * niv, c_act[2] * niv, c_act[3] * niv
+        elif self.modo_reactivo == "fijo_cambia_golpe":
+            boost = 0.65 + pulso * 0.35
+            r, g, b, w = c_act[0] * boost, c_act[1] * boost, c_act[2] * boost, c_act[3] * boost
+        elif self.modo_reactivo == "solo_bombo":
+            r, g, b = c_act[0] * pulso, c_act[1] * pulso, c_act[2] * pulso
+            w = 120.0 if es_golpe else 0.0
+        elif self.modo_reactivo == "espectro":
+            if self._puerta_abierta:
+                rb, mg, ab = bajos ** 2.2, medios ** 2.2, agudos ** 2.2
+                mx = max(rb, mg, ab, 0.01)
+                r = (rb if rb / mx > 0.6 else rb * 0.25) * 255.0
+                g = (mg if mg / mx > 0.6 else mg * 0.25) * 255.0
+                b = (ab if ab / mx > 0.6 else ab * 0.25) * 255.0
+                w = 140.0 if es_golpe else 0.0
+        elif self.modo_reactivo == "club":
+            intens = 0.1 + max(pulso, env) * 0.9
+            r, g, b = c_act[0] * intens, c_act[1] * intens, c_act[2] * intens
+            w = 200.0 if es_golpe else 0.0
+        elif self.modo_reactivo == "estrobo_beat":
+            if pulso > 0.55:
+                r = g = b = w = 255.0
+        elif self.modo_reactivo == "semaforo_volumen":
+            if env > 0.02:
+                if env < 0.4:
+                    g, b = env * 2.5 * 255.0, (1.0 - env) * 160.0
+                elif env < 0.75:
+                    r, g = 255.0 * env, 190.0 * env
+                else:
+                    r, g, b, w = 255.0, 20.0, 10.0, (env - 0.72) * 3.5 * 255.0
+        elif self.modo_reactivo == "energia":
+            r, g, b, w = env * 255.0, env * 120.0, env * 15.0, (env ** 1.8) * 255.0
+        elif self.modo_reactivo == "dual_bajo_agudo":
+            if self._puerta_abierta:
+                kb, ka = bajos ** 2.0, agudos ** 2.0
+                r = c_act[0] * kb + c_alt[0] * ka
+                g = c_act[1] * kb + c_alt[1] * ka
+                b = c_act[2] * kb + c_alt[2] * ka
+        elif self.modo_reactivo == "aplauso_switch":
+            if self._estado_switch:
+                r, g, b, w = c_act
+        elif self.modo_reactivo == "onda_chill":
+            ps = 0.2 + env * 0.8
+            mez = (math.sin(ahora_ms * 0.0012) + 1.0) / 2.0
+            r = (c_act[0] * mez + c_alt[0] * (1.0 - mez)) * ps
+            g = (c_act[1] * mez + c_alt[1] * (1.0 - mez)) * ps
+            b = (c_act[2] * mez + c_alt[2] * (1.0 - mez)) * ps
+
+        if self.brillo_minimo > 0 and self.modo_reactivo != "aplauso_switch":
+            fp = self.brillo_minimo / 255.0
+            r = max(r, c_act[0] * fp)
+            g = max(g, c_act[1] * fp)
+            b = max(b, c_act[2] * fp)
+
+        suav = (
+            0.12
+            if self.modo_reactivo in ("apagado_enciende", "apagado_cambia", "solo_bombo", "estrobo_beat", "aplauso_switch")
+            else 0.30
+        )
+        valores = [r, g, b, w]
+        for i in range(4):
+            self._color_suavizado[i] = self._color_suavizado[i] * suav + valores[i] * (1.0 - suav)
+
+        return tuple(0 if v < 3 else min(255, int(round(v))) for v in self._color_suavizado)
+
+    def _enviar_al_motor(self, r, g, b, w, bandas6, bandas_dict=None, ahora_ms=0.0):
+        salidas = self.motor_dmx.salidas_activas_efecto or [1]
+        if self.distribucion_salidas == "uniforme":
+            self.motor_dmx.establecer_trama_audio(r, g, b, w, salidas_destino=salidas)
+            return
+
+        if self.distribucion_salidas == "personalizado_por_tira" and bandas_dict is not None:
+            reglas = self.motor_dmx.configuracion.get("reglas_salidas", [])
+            paleta = self._obtener_paleta()
+            mapa = {}
+            for idx in range(6):
+                num_s = idx + 1
+                regla = reglas[idx] if idx < len(reglas) else {}
+                if not regla.get("activa", True):
+                    mapa[num_s] = [0, 0, 0, 0]
+                    continue
+
+                banda_nom = regla.get("banda", "bajos")
+                gan_tira = float(regla.get("ganancia", 1.0))
+                val_crudo = min(1.0, bandas_dict.get(banda_nom, 0.0) * gan_tira)
+
+                abierta_tira = val_crudo >= self.puerta_ruido
+                en_tira = (
+                    ((val_crudo - self.puerta_ruido) / max(0.15, 1.0 - self.puerta_ruido)) ** 1.9
+                    if abierta_tira
+                    else 0.0
+                )
+
+                golpe_tira = False
+                if (
+                    abierta_tira
+                    and val_crudo >= self.umbral_disparo
+                    and (ahora_ms - self._ultimo_golpe_tira_ms[idx]) >= self.cooldown_cambio_ms
+                ):
+                    golpe_tira = True
+                    self._ultimo_golpe_tira_ms[idx] = ahora_ms
+                    self._pulso_por_tira[idx] = 1.0
+                    self._color_idx_por_tira[idx] = (self._color_idx_por_tira[idx] + 1) % len(paleta)
+                else:
+                    self._pulso_por_tira[idx] = max(0.0, self._pulso_por_tira[idx] * self.velocidad_caida)
+                    if self._pulso_por_tira[idx] < 0.02:
+                        self._pulso_por_tira[idx] = 0.0
+
+                if en_tira > self._env_por_tira[idx]:
+                    self._env_por_tira[idx] = self._env_por_tira[idx] * 0.25 + en_tira * 0.75
+                else:
+                    self._env_por_tira[idx] = self._env_por_tira[idx] * self.velocidad_caida
+                    if self._env_por_tira[idx] < 0.015:
+                        self._env_por_tira[idx] = 0.0
+
+                reaccion = regla.get("reaccion", "apagado_enciende")
+                if reaccion == "fijo_brillo":
+                    intensidad = 1.0
+                elif reaccion == "pulso_golpe":
+                    intensidad = self._pulso_por_tira[idx]
+                elif reaccion == "invertido":
+                    intensidad = max(0.0, 1.0 - max(self._pulso_por_tira[idx], self._env_por_tira[idx]))
+                elif reaccion == "estrobo_golpe":
+                    intensidad = 1.0 if self._pulso_por_tira[idx] > 0.55 else 0.0
+                else:
+                    intensidad = max(self._pulso_por_tira[idx] * 0.9, self._env_por_tira[idx])
+
+                min_b = float(regla.get("min_brillo", 0)) / 100.0
+                max_b = float(regla.get("max_brillo", 100)) / 100.0
+                escala = min_b + intensidad * max(0.0, max_b - min_b)
+                if escala < 0.015:
+                    escala = 0.0
+
+                modo_col = regla.get("modo_color", "color_fijo")
+                if modo_col == "cambia_golpe":
+                    cr, cg, cb, cw = paleta[self._color_idx_por_tira[idx] % len(paleta)]
+                elif modo_col == "espectro":
+                    cr, cg, cb, cw = r, g, b, w
+                    escala = max_b
+                else:
+                    cr, cg, cb, _ = _hex_a_rgbw(regla.get("color", "#ff0033"))
+                    cw = int(regla.get("blanco", 0))
+
+                mapa[num_s] = [
+                    int(cr * escala),
+                    int(cg * escala),
+                    int(cb * escala),
+                    int(cw * escala),
+                ]
+
+            self.motor_dmx.establecer_trama_audio(0, 0, 0, 0, canales_por_salida=mapa)
+            return
+
+        colores_propios = self.motor_dmx.configuracion.get(
+            "colores_salidas",
+            ["#ff0033", "#0066ff", "#00ff66", "#ffaa00", "#cc00ff", "#00ffff"],
+        )
+        env = max(self._pulso_golpe, self._envolvente)
+
+        def color_tira(num_s, escala=1.0):
+            cr, cg, cb, cw = _hex_a_rgbw(colores_propios[num_s - 1])
+            return [int(cr * escala), int(cg * escala), int(cb * escala), int(cw * escala)]
+
+        mapa = {}
+        if self.distribucion_salidas == "color_propio":
+            for s in salidas:
+                mapa[s] = color_tira(s, env)
+        elif self.distribucion_salidas == "intercalado_1a1":
+            activa = salidas[self._indice_salida_beat % len(salidas)]
+            for s in salidas:
+                mapa[s] = color_tira(s, env) if s == activa else [0, 0, 0, 0]
+        elif self.distribucion_salidas == "pares_impares":
+            turno_par = self._indice_salida_beat % 2
+            for s in salidas:
+                mapa[s] = color_tira(s, env) if (s % 2 == turno_par) else [0, 0, 0, 0]
+        elif self.distribucion_salidas == "ping_pong":
+            ciclo = salidas + list(reversed(salidas[1:-1])) if len(salidas) > 1 else salidas
+            activa = ciclo[self._indice_salida_beat % len(ciclo)]
+            for s in salidas:
+                mapa[s] = color_tira(s, env) if s == activa else [0, 0, 0, 0]
+        elif self.distribucion_salidas == "aleatorio_tira":
+            activa = salidas[self._tira_aleatoria % len(salidas)]
+            for s in salidas:
+                mapa[s] = color_tira(s, env) if s == activa else [0, 0, 0, 0]
+        elif self.distribucion_salidas == "bandas_6":
+            for s in range(1, 7):
+                mapa[s] = color_tira(s, bandas6[s - 1]) if s in salidas else [0, 0, 0, 0]
+        elif self.distribucion_salidas == "vu_6_tiras":
+            enc = int(round(env * len(salidas)))
+            for idx, s in enumerate(salidas):
+                mapa[s] = color_tira(s, 1.0) if idx < enc else [0, 0, 0, 0]
+
+        self.motor_dmx.establecer_trama_audio(0, 0, 0, 0, canales_por_salida=mapa)

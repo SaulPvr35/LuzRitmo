@@ -1,0 +1,51 @@
+[
+  {
+    "id": "show-neon",
+    "nombre": "Show Neón Suave",
+    "sincronizar_bpm": false,
+    "pasos": [
+      {
+        "escena_id": "cyberpunk",
+        "duracion_seg": 2.5,
+        "fade_seg": 1.0
+      },
+      {
+        "escena_id": "azul-profundo",
+        "duracion_seg": 2.5,
+        "fade_seg": 1.0
+      },
+      {
+        "escena_id": "rojo-intenso",
+        "duracion_seg": 2.5,
+        "fade_seg": 1.0
+      }
+    ]
+  },
+  {
+    "id": "pulso-bpm",
+    "nombre": "Cambio al Ritmo (BPM)",
+    "sincronizar_bpm": true,
+    "pasos": [
+      {
+        "escena_id": "rojo-intenso",
+        "duracion_seg": 2.0,
+        "fade_seg": 0.2
+      },
+      {
+        "escena_id": "azul-profundo",
+        "duracion_seg": 2.0,
+        "fade_seg": 0.2
+      },
+      {
+        "escena_id": "cyberpunk",
+        "duracion_seg": 2.0,
+        "fade_seg": 0.2
+      },
+      {
+        "escena_id": "blanco-puro",
+        "duracion_seg": 1.0,
+        "fade_seg": 0.1
+      }
+    ]
+  }
+]

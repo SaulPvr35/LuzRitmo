@@ -1,0 +1,699 @@
+/**
+ * Motor de Audio Reactivo Pro V4 (Web Audio API + DSP).
+ * Correcciones y mejoras clave:
+ * - CERO ACOPLE de micrófono: el nodo analizador NUNCA se conecta a las bocinas (destination).
+ * - Contraste dinámico real: evita que canciones fuertes dejen los LEDs pegados al 100% en blanco.
+ * - Puerta de Ruido (Noise Gate) con histéresis + Calibración automática de 2s.
+ * - 6 bandas de frecuencia + soporte completo para Color Fijo por Tira (OUT 1..6) e Intercalados.
+ */
+
+const PALETAS_MUSICALES = {
+  neon: [
+    [255, 0, 85, 0],
+    [0, 240, 170, 0],
+    [0, 110, 255, 0],
+    [200, 0, 255, 0],
+    [255, 190, 0, 0],
+  ],
+  fuego: [
+    [255, 20, 0, 0],
+    [255, 95, 0, 15],
+    [255, 185, 0, 30],
+    [255, 45, 25, 0],
+  ],
+  oceano: [
+    [0, 80, 255, 0],
+    [0, 210, 255, 20],
+    [0, 255, 160, 0],
+    [70, 40, 255, 0],
+  ],
+  rave: [
+    [180, 0, 255, 0],
+    [0, 255, 80, 0],
+    [255, 0, 180, 0],
+    [0, 220, 255, 0],
+  ],
+  arcoiris: [
+    [255, 0, 0, 0],
+    [255, 150, 0, 0],
+    [0, 255, 0, 0],
+    [0, 255, 255, 0],
+    [0, 60, 255, 0],
+    [190, 0, 255, 0],
+  ],
+};
+
+function convertirHexARGBW(hex) {
+  const limpio = String(hex || "#ff0055").replace("#", "");
+  if (limpio.length !== 6) return [255, 0, 85, 0];
+  return [
+    parseInt(limpio.slice(0, 2), 16),
+    parseInt(limpio.slice(2, 4), 16),
+    parseInt(limpio.slice(4, 6), 16),
+    0,
+  ];
+}
+
+class MotorAudioReactivo {
+  constructor(opciones) {
+    this.elementoAudio = opciones.elementoAudio;
+    this.canvas = opciones.canvas;
+    this.ctxCanvas = this.canvas.getContext("2d");
+    this.alGenerarTrama = opciones.alGenerarTrama;
+    this.alActualizarMedidores = opciones.alActualizarMedidores;
+    this.alTerminarCalibracion = opciones.alTerminarCalibracion;
+
+    this.contextoAudio = null;
+    this.analizador = null;
+    this.fuenteElemento = null;
+    this.fuenteStream = null;
+    this.streamActivo = null;
+
+    this.activo = false;
+    this.modoReactivo = "apagado_cambia";
+    this.paletaActiva = "neon";
+    this.coloresPersonalizados = ["#ff0055", "#00e5a0", "#0077ff"];
+    this.distribucionSalidas = "uniforme";
+
+    // Parámetros DSP anti-ruido y contraste musical
+    this.puertaRuido = 0.22;        // 0.00 a 0.65
+    this.umbralDisparo = 0.45;      // 0.10 a 0.90
+    this.gananciaEntrada = 0.9;     // 0.3 a 3.0 (0.9 evita saturar canciones modernas)
+    this.filtroFrecuencia = "solo_bajos"; // Por defecto enfocado a bajos/ritmo limpio
+    this.velocidadCaida = 0.80;     // 0.45 (seco) a 0.95 (suave)
+    this.cooldownCambioMs = 260;
+    this.brilloMinimo = 0;
+    this.agcActivo = false;
+
+    // Estado interno DSP
+    this._idAnimacion = null;
+    this._ultimoEnvioMs = 0;
+    this._historialEnergia = new Array(28).fill(0);
+    this._indiceHistorial = 0;
+    this._ultimoGolpeMs = 0;
+    this._envolvente = 0;
+    this._pulsoGolpe = 0;
+    this._puertaAbierta = false;
+    this._indiceColor = 0;
+    this._indiceSalidaBeat = 0;
+    this._tiraAleatoriaActual = 0;
+    this._estadoSwitchAplauso = false;
+    this._picoAgc = 0.45;
+    this._colorSuavizado = { r: 0, g: 0, b: 0, w: 0 };
+    this._envPorTira = [0, 0, 0, 0, 0, 0];
+    this._pulsoPorTira = [0, 0, 0, 0, 0, 0];
+    this._colorIdxPorTira = [0, 1, 2, 3, 4, 0];
+    this._ultimoGolpeTiraMs = [0, 0, 0, 0, 0, 0];
+
+    // Calibración 2s
+    this._calibrando = false;
+    this._muestrasCalibracion = [];
+    this._finCalibracionMs = 0;
+  }
+
+  _obtenerPaletaActual() {
+    if (this.paletaActiva === "personalizada") {
+      return this.coloresPersonalizados.map(convertirHexARGBW);
+    }
+    return PALETAS_MUSICALES[this.paletaActiva] || PALETAS_MUSICALES.neon;
+  }
+
+  _asegurarContexto() {
+    if (!this.contextoAudio) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.contextoAudio = new AudioCtx();
+      this.analizador = this.contextoAudio.createAnalyser();
+      this.analizador.fftSize = 512;
+      this.analizador.smoothingTimeConstant = 0.58;
+      // IMPORTANTE: this.analizador NUNCA se conecta a destination para evitar acople de micrófono.
+    }
+    if (this.contextoAudio.state === "suspended") {
+      this.contextoAudio.resume();
+    }
+  }
+
+  iniciarCalibracionRuido(duracionMs = 2000) {
+    if (!this.activo) return false;
+    this._calibrando = true;
+    this._muestrasCalibracion = [];
+    this._finCalibracionMs = performance.now() + duracionMs;
+    return true;
+  }
+
+  iniciarDesdeReproductor() {
+    this._detenerStreamExterno();
+    this._asegurarContexto();
+    if (!this.fuenteElemento) {
+      this.fuenteElemento = this.contextoAudio.createMediaElementSource(this.elementoAudio);
+      // Solo la pista local va a las bocinas, en paralelo al analizador
+      this.fuenteElemento.connect(this.contextoAudio.destination);
+      this.fuenteElemento.connect(this.analizador);
+    }
+    this.activo = true;
+    this._iniciarBucle();
+  }
+
+  async iniciarDesdeMicrofono() {
+    this.elementoAudio.pause();
+    this._detenerStreamExterno();
+    this._asegurarContexto();
+
+    const flujo = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: false,
+      },
+      video: false,
+    });
+
+    this.streamActivo = flujo;
+    this.fuenteStream = this.contextoAudio.createMediaStreamSource(flujo);
+    // SOLO conectado al analizador, NUNCA a las bocinas (cero acople / cero pitido)
+    this.fuenteStream.connect(this.analizador);
+
+    this.activo = true;
+    this._iniciarBucle();
+  }
+
+  async iniciarDesdeAudioSistema() {
+    this.elementoAudio.pause();
+    this._detenerStreamExterno();
+    this._asegurarContexto();
+
+    const flujo = await navigator.mediaDevices.getDisplayMedia({
+      video: true,
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      },
+    });
+
+    const pistasAudio = flujo.getAudioTracks();
+    if (!pistasAudio.length) {
+      flujo.getTracks().forEach((t) => t.stop());
+      throw new Error(
+        "No se seleccionó audio. Marca la casilla 'Compartir audio del sistema' al elegir pantalla o pestaña."
+      );
+    }
+
+    flujo.getVideoTracks().forEach((t) => t.stop());
+
+    this.streamActivo = flujo;
+    this.fuenteStream = this.contextoAudio.createMediaStreamSource(flujo);
+    this.fuenteStream.connect(this.analizador);
+
+    this.activo = true;
+    this._iniciarBucle();
+  }
+
+  _detenerStreamExterno() {
+    if (this.fuenteStream) {
+      try {
+        this.fuenteStream.disconnect();
+      } catch (_) {}
+      this.fuenteStream = null;
+    }
+    if (this.streamActivo) {
+      this.streamActivo.getTracks().forEach((pista) => pista.stop());
+      this.streamActivo = null;
+    }
+  }
+
+  detener() {
+    this.activo = false;
+    this._calibrando = false;
+    if (this._idAnimacion) {
+      cancelAnimationFrame(this._idAnimacion);
+      this._idAnimacion = null;
+    }
+    this._detenerStreamExterno();
+    this.elementoAudio.pause();
+    this._limpiarCanvas();
+  }
+
+  _limpiarCanvas() {
+    this.ctxCanvas.fillStyle = "#0a0c13";
+    this.ctxCanvas.fillRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
+  _iniciarBucle() {
+    if (this._idAnimacion) cancelAnimationFrame(this._idAnimacion);
+    const datosFrecuencia = new Uint8Array(this.analizador.frequencyBinCount);
+
+    const procesarCuadro = (marcaTiempo) => {
+      if (!this.activo) return;
+
+      this.analizador.getByteFrequencyData(datosFrecuencia);
+
+      // 1. Extraer 6 bandas para ecualizador multi-tira y 3 bandas principales
+      const b1 = this._promedioRango(datosFrecuencia, 1, 4) / 255;    // Sub-graves
+      const b2 = this._promedioRango(datosFrecuencia, 5, 10) / 255;   // Bajos / Bombo
+      const b3 = this._promedioRango(datosFrecuencia, 11, 24) / 255;  // Medios-bajos
+      const b4 = this._promedioRango(datosFrecuencia, 25, 50) / 255;  // Medios / Voz
+      const b5 = this._promedioRango(datosFrecuencia, 51, 95) / 255;  // Medios-agudos
+      const b6 = this._promedioRango(datosFrecuencia, 96, 160) / 255; // Agudos / Platillos
+
+      const bajosCrudo = (b1 * 0.6 + b2 * 0.4);
+      const mediosCrudo = (b3 * 0.5 + b4 * 0.5);
+      const agudosCrudo = (b5 * 0.5 + b6 * 0.5);
+
+      // 2. Energía según filtro seleccionado
+      let energiaBase = 0;
+      if (this.filtroFrecuencia === "solo_bajos") {
+        energiaBase = bajosCrudo;
+      } else if (this.filtroFrecuencia === "musical") {
+        energiaBase = bajosCrudo * 0.55 + mediosCrudo * 0.32 + agudosCrudo * 0.13;
+      } else if (this.filtroFrecuencia === "voz_agudos") {
+        energiaBase = mediosCrudo * 0.55 + agudosCrudo * 0.45;
+      } else {
+        energiaBase = Math.max(bajosCrudo, mediosCrudo * 0.88, agudosCrudo * 0.82);
+      }
+
+      // 3. Ganancia manual o AGC
+      let factorGanancia = this.gananciaEntrada;
+      if (this.agcActivo) {
+        this._picoAgc = Math.max(energiaBase, this._picoAgc * 0.992, 0.15);
+        factorGanancia = Math.min(2.8, (0.72 / this._picoAgc) * (this.gananciaEntrada * 0.8));
+      }
+
+      const nivelProcesado = Math.min(1, energiaBase * factorGanancia);
+      const bajosEsc = Math.min(1, bajosCrudo * factorGanancia);
+      const mediosEsc = Math.min(1, mediosCrudo * factorGanancia);
+      const agudosEsc = Math.min(1, agudosCrudo * factorGanancia);
+      const bandas6 = [b1, b2, b3, b4, b5, b6].map((v) => {
+        const esc = Math.min(1, v * factorGanancia);
+        if (esc < this.puertaRuido) return 0;
+        const norm = (esc - this.puertaRuido) / Math.max(0.15, 1 - this.puertaRuido);
+        return Math.pow(Math.min(1, norm), 1.85);
+      });
+
+      // 4. Calibración de ruido ambiente (2s)
+      if (this._calibrando) {
+        this._muestrasCalibracion.push(nivelProcesado);
+        if (marcaTiempo >= this._finCalibracionMs) {
+          this._calibrando = false;
+          const maxRuido = Math.max(...this._muestrasCalibracion, 0.03);
+          this.puertaRuido = Math.min(0.62, Math.max(0.06, Number((maxRuido + 0.08).toFixed(2))));
+          this.umbralDisparo = Math.min(0.88, Number(Math.max(this.puertaRuido + 0.16, 0.28).toFixed(2)));
+          if (this.alTerminarCalibracion) {
+            this.alTerminarCalibracion(this.puertaRuido, this.umbralDisparo);
+          }
+        }
+      }
+
+      // 5. Puerta de Ruido con histéresis
+      const umbralCierre = Math.max(0, this.puertaRuido - 0.03);
+      if (nivelProcesado >= this.puertaRuido) {
+        this._puertaAbierta = true;
+      } else if (nivelProcesado < umbralCierre) {
+        this._puertaAbierta = false;
+      }
+
+      // Energía útil con curva de contraste (evita que canciones fuertes se queden pegadas al 100%)
+      const energiaLineal = this._puertaAbierta
+        ? Math.min(1, Math.max(0, (nivelProcesado - this.puertaRuido) / Math.max(0.15, 1 - this.puertaRuido)))
+        : 0;
+      const energiaContraste = Math.pow(energiaLineal, 2.0);
+
+      // 6. Detector de Golpe / Transiente (busca saltos reales por encima del promedio móvil)
+      const promedioReciente =
+        this._historialEnergia.reduce((a, b) => a + b, 0) / this._historialEnergia.length;
+      this._historialEnergia[this._indiceHistorial] = nivelProcesado;
+      this._indiceHistorial = (this._indiceHistorial + 1) % this._historialEnergia.length;
+
+      let esGolpe = false;
+      const pasoCooldown = marcaTiempo - this._ultimoGolpeMs >= this.cooldownCambioMs;
+      const superaUmbral = nivelProcesado >= this.umbralDisparo;
+      const saltoReal = nivelProcesado > promedioReciente * 1.12 || nivelProcesado > this.umbralDisparo + 0.18;
+
+      if (this._puertaAbierta && superaUmbral && saltoReal && pasoCooldown) {
+        esGolpe = true;
+        this._ultimoGolpeMs = marcaTiempo;
+        this._pulsoGolpe = 1.0;
+        const paleta = this._obtenerPaletaActual();
+        this._indiceColor = (this._indiceColor + 1) % paleta.length;
+        this._indiceSalidaBeat += 1;
+        this._tiraAleatoriaActual = Math.floor(Math.random() * 6);
+        this._estadoSwitchAplauso = !this._estadoSwitchAplauso;
+      } else {
+        this._pulsoGolpe = Math.max(0, this._pulsoGolpe * this.velocidadCaida);
+        if (this._pulsoGolpe < 0.02) this._pulsoGolpe = 0;
+      }
+
+      // 7. Envolvente dinámica (ataque rápido, caída limpia según slider)
+      const objetivoEnv = esGolpe ? 1.0 : energiaContraste;
+      if (objetivoEnv > this._envolvente) {
+        this._envolvente = this._envolvente * 0.2 + objetivoEnv * 0.8;
+      } else {
+        this._envolvente = this._envolvente * this.velocidadCaida;
+        if (this._envolvente < 0.015) this._envolvente = 0;
+      }
+
+      // 8. Dibujar espectro + líneas de Puerta y Golpe
+      this._dibujarEspectro(datosFrecuencia, nivelProcesado, esGolpe);
+
+      // 9. Actualizar medidores de UI
+      if (this.alActualizarMedidores) {
+        this.alActualizarMedidores(
+          this._puertaAbierta ? bajosEsc : 0,
+          this._puertaAbierta ? mediosEsc : 0,
+          this._puertaAbierta ? agudosEsc : 0,
+          esGolpe,
+          this._puertaAbierta,
+          nivelProcesado
+        );
+      }
+
+      // 10. Emitir trama DMX a ~38 FPS
+      if (marcaTiempo - this._ultimoEnvioMs >= 26) {
+        this._ultimoEnvioMs = marcaTiempo;
+        const color = this._calcularColorModo(
+          bajosEsc,
+          mediosEsc,
+          agudosEsc,
+          energiaContraste,
+          esGolpe,
+          marcaTiempo
+        );
+        if (this.alGenerarTrama) {
+          const bandasPorNombre = {
+            sub_bajos: Math.min(1, b1 * factorGanancia),
+            bajos: bajosEsc,
+            medios_bajos: Math.min(1, b3 * factorGanancia),
+            medios: mediosEsc,
+            agudos: agudosEsc,
+            todo: nivelProcesado,
+          };
+          this.alGenerarTrama({
+            color,
+            envolvente: this._envolvente,
+            pulsoGolpe: this._pulsoGolpe,
+            bajos: this._puertaAbierta ? bajosEsc : 0,
+            medios: this._puertaAbierta ? mediosEsc : 0,
+            agudos: this._puertaAbierta ? agudosEsc : 0,
+            bandas6,
+            bandasPorNombre,
+            marcaTiempo,
+            esBeat: esGolpe,
+            puertaAbierta: this._puertaAbierta,
+            indiceSalidaBeat: this._indiceSalidaBeat,
+            tiraAleatoria: this._tiraAleatoriaActual,
+            distribucion: this.distribucionSalidas,
+            paleta: this._obtenerPaletaActual(),
+          });
+        }
+      }
+
+      this._idAnimacion = requestAnimationFrame(procesarCuadro);
+    };
+
+    this._idAnimacion = requestAnimationFrame(procesarCuadro);
+  }
+
+  calcularMapaPorReglas(reglas, trama) {
+    const mapa = {};
+    const paleta = trama.paleta || this._obtenerPaletaActual();
+    const ahora = trama.marcaTiempo || performance.now();
+    const bandas = trama.bandasPorNombre || {};
+
+    for (let idx = 0; idx < 6; idx++) {
+      const numS = idx + 1;
+      const regla = reglas[idx] || {};
+      if (regla.activa === false) {
+        mapa[numS] = [0, 0, 0, 0];
+        continue;
+      }
+
+      const gan = Number(regla.ganancia || 1.0);
+      const valCrudo = Math.min(1, (bandas[regla.banda || "bajos"] || 0) * gan);
+      const abierta = valCrudo >= this.puertaRuido;
+      const enTira = abierta
+        ? Math.pow(Math.max(0, (valCrudo - this.puertaRuido) / Math.max(0.15, 1 - this.puertaRuido)), 1.9)
+        : 0;
+
+      if (abierta && valCrudo >= this.umbralDisparo && ahora - this._ultimoGolpeTiraMs[idx] >= this.cooldownCambioMs) {
+        this._ultimoGolpeTiraMs[idx] = ahora;
+        this._pulsoPorTira[idx] = 1.0;
+        this._colorIdxPorTira[idx] = (this._colorIdxPorTira[idx] + 1) % paleta.length;
+      } else {
+        this._pulsoPorTira[idx] = Math.max(0, this._pulsoPorTira[idx] * this.velocidadCaida);
+        if (this._pulsoPorTira[idx] < 0.02) this._pulsoPorTira[idx] = 0;
+      }
+
+      if (enTira > this._envPorTira[idx]) {
+        this._envPorTira[idx] = this._envPorTira[idx] * 0.25 + enTira * 0.75;
+      } else {
+        this._envPorTira[idx] = this._envPorTira[idx] * this.velocidadCaida;
+        if (this._envPorTira[idx] < 0.015) this._envPorTira[idx] = 0;
+      }
+
+      const reaccion = regla.reaccion || "apagado_enciende";
+      let intens = 0;
+      if (reaccion === "fijo_brillo") intens = 1.0;
+      else if (reaccion === "pulso_golpe") intens = this._pulsoPorTira[idx];
+      else if (reaccion === "invertido") intens = Math.max(0, 1 - Math.max(this._pulsoPorTira[idx], this._envPorTira[idx]));
+      else if (reaccion === "estrobo_golpe") intens = this._pulsoPorTira[idx] > 0.55 ? 1.0 : 0.0;
+      else intens = Math.max(this._pulsoPorTira[idx] * 0.9, this._envPorTira[idx]);
+
+      const minB = Number(regla.min_brillo || 0) / 100;
+      const maxB = Number(regla.max_brillo ?? 100) / 100;
+      let escala = minB + intens * Math.max(0, maxB - minB);
+      if (escala < 0.015) escala = 0;
+
+      let cr, cg, cb, cw;
+      if (regla.modo_color === "cambia_golpe") {
+        [cr, cg, cb, cw] = paleta[this._colorIdxPorTira[idx] % paleta.length];
+      } else if (regla.modo_color === "espectro") {
+        ({ r: cr, g: cg, b: cb, w: cw } = trama.color);
+        escala = maxB;
+      } else {
+        [cr, cg, cb] = convertirHexARGBW(regla.color || "#ff0033");
+        cw = Number(regla.blanco || 0);
+      }
+
+      mapa[numS] = [
+        Math.round(cr * escala),
+        Math.round(cg * escala),
+        Math.round(cb * escala),
+        Math.round(cw * escala),
+      ];
+    }
+    return mapa;
+  }
+
+  _promedioRango(arreglo, inicio, fin) {
+    let suma = 0;
+    const limite = Math.min(fin, arreglo.length - 1);
+    for (let i = inicio; i <= limite; i++) suma += arreglo[i];
+    return suma / Math.max(1, limite - inicio + 1);
+  }
+
+  _calcularColorModo(bajos, medios, agudos, energiaContraste, esGolpe, marcaTiempo) {
+    const paleta = this._obtenerPaletaActual();
+    const colorActual = paleta[this._indiceColor % paleta.length];
+    const colorAlt = paleta[(this._indiceColor + 1) % paleta.length];
+    const env = this._envolvente;
+    const pulso = this._pulsoGolpe;
+
+    let r = 0,
+      g = 0,
+      b = 0,
+      w = 0;
+
+    if (this.modoReactivo === "apagado_enciende") {
+      // Apagado en silencio -> enciende limpio solo al sonar (usando pulso/contraste)
+      const baseColor = paleta[0];
+      const nivel = Math.max(pulso, env * 0.85);
+      r = baseColor[0] * nivel;
+      g = baseColor[1] * nivel;
+      b = baseColor[2] * nivel;
+      w = baseColor[3] * nivel;
+    } else if (this.modoReactivo === "apagado_cambia") {
+      // Apagado en silencio -> cada golpe enciende fuerte en color NUEVO y se apaga al decaer
+      const nivel = Math.max(pulso, env * 0.7);
+      r = colorActual[0] * nivel;
+      g = colorActual[1] * nivel;
+      b = colorActual[2] * nivel;
+      w = colorActual[3] * nivel;
+    } else if (this.modoReactivo === "fijo_cambia_golpe") {
+      // Siempre encendido sólido, cambia de color SOLO en cada golpe claro
+      const boost = 0.65 + pulso * 0.35;
+      r = colorActual[0] * boost;
+      g = colorActual[1] * boost;
+      b = colorActual[2] * boost;
+      w = colorActual[3] * boost;
+    } else if (this.modoReactivo === "solo_bombo") {
+      // Solo reacciona a golpes de bombo (pulso puro: apaga entre bombos)
+      r = colorActual[0] * pulso;
+      g = colorActual[1] * pulso;
+      b = colorActual[2] * pulso;
+      w = esGolpe ? 120 : 0;
+    } else if (this.modoReactivo === "espectro") {
+      // Espectro con saturación dominante (evita que R+G+B al mismo tiempo se vea blanco lavado)
+      if (this._puertaAbierta) {
+        const rb = Math.pow(bajos, 2.2);
+        const mg = Math.pow(medios, 2.2);
+        const ab = Math.pow(agudos, 2.2);
+        const maxBanda = Math.max(rb, mg, ab, 0.01);
+        // Atenúa las bandas secundarias para mantener colores vivos y diferenciables
+        r = (rb / maxBanda > 0.6 ? rb : rb * 0.25) * 255;
+        g = (mg / maxBanda > 0.6 ? mg : mg * 0.25) * 255;
+        b = (ab / maxBanda > 0.6 ? ab : ab * 0.25) * 255;
+        w = esGolpe ? 140 : 0;
+      }
+    } else if (this.modoReactivo === "club") {
+      const intensidad = 0.1 + Math.max(pulso, env) * 0.9;
+      r = colorActual[0] * intensidad;
+      g = colorActual[1] * intensidad;
+      b = colorActual[2] * intensidad;
+      w = esGolpe ? 200 : 0;
+    } else if (this.modoReactivo === "estrobo_beat") {
+      if (pulso > 0.55) {
+        r = 255;
+        g = 255;
+        b = 255;
+        w = 255;
+      }
+    } else if (this.modoReactivo === "semaforo_volumen") {
+      if (env > 0.02) {
+        if (env < 0.4) {
+          r = 0;
+          g = env * 2.5 * 255;
+          b = (1 - env) * 160;
+        } else if (env < 0.75) {
+          r = 255 * env;
+          g = 190 * env;
+          b = 0;
+        } else {
+          r = 255;
+          g = 20;
+          b = 10;
+          w = Math.round((env - 0.72) * 3.5 * 255);
+        }
+      }
+    } else if (this.modoReactivo === "energia") {
+      r = env * 255;
+      g = env * 120;
+      b = env * 15;
+      w = Math.pow(env, 1.8) * 255;
+    } else if (this.modoReactivo === "dual_bajo_agudo") {
+      if (this._puertaAbierta) {
+        const kb = Math.pow(bajos, 2.0);
+        const ka = Math.pow(agudos, 2.0);
+        r = colorActual[0] * kb + colorAlt[0] * ka;
+        g = colorActual[1] * kb + colorAlt[1] * ka;
+        b = colorActual[2] * kb + colorAlt[2] * ka;
+      }
+    } else if (this.modoReactivo === "aplauso_switch") {
+      if (this._estadoSwitchAplauso) {
+        r = colorActual[0];
+        g = colorActual[1];
+        b = colorActual[2];
+        w = colorActual[3];
+      }
+    } else if (this.modoReactivo === "onda_chill") {
+      const pulsoSuave = 0.2 + env * 0.8;
+      const mezcla = (Math.sin(marcaTiempo * 0.0012) + 1) / 2;
+      r = (colorActual[0] * mezcla + colorAlt[0] * (1 - mezcla)) * pulsoSuave;
+      g = (colorActual[1] * mezcla + colorAlt[1] * (1 - mezcla)) * pulsoSuave;
+      b = (colorActual[2] * mezcla + colorAlt[2] * (1 - mezcla)) * pulsoSuave;
+    }
+
+    if (this.brilloMinimo > 0 && this.modoReactivo !== "aplauso_switch") {
+      const factorPiso = this.brilloMinimo / 255;
+      r = Math.max(r, colorActual[0] * factorPiso);
+      g = Math.max(g, colorActual[1] * factorPiso);
+      b = Math.max(b, colorActual[2] * factorPiso);
+    }
+
+    const modoDirecto = [
+      "apagado_enciende",
+      "apagado_cambia",
+      "solo_bombo",
+      "estrobo_beat",
+      "aplauso_switch",
+    ].includes(this.modoReactivo);
+    const suav = modoDirecto ? 0.12 : 0.30;
+    this._colorSuavizado.r = this._colorSuavizado.r * suav + r * (1 - suav);
+    this._colorSuavizado.g = this._colorSuavizado.g * suav + g * (1 - suav);
+    this._colorSuavizado.b = this._colorSuavizado.b * suav + b * (1 - suav);
+    this._colorSuavizado.w = this._colorSuavizado.w * suav + w * (1 - suav);
+
+    const limpiar = (v) => (v < 3 ? 0 : Math.min(255, Math.round(v)));
+    return {
+      r: limpiar(this._colorSuavizado.r),
+      g: limpiar(this._colorSuavizado.g),
+      b: limpiar(this._colorSuavizado.b),
+      w: limpiar(this._colorSuavizado.w),
+    };
+  }
+
+  _dibujarEspectro(datos, nivelProcesado, esGolpe) {
+    const { width: ancho, height: alto } = this.canvas;
+    const ctx = this.ctxCanvas;
+
+    ctx.fillStyle = esGolpe ? "rgba(26, 42, 62, 0.9)" : "rgba(10, 12, 19, 0.88)";
+    ctx.fillRect(0, 0, ancho, alto);
+
+    const cantidadBarras = 64;
+    const anchoBarra = (ancho - 26) / cantidadBarras;
+
+    for (let i = 0; i < cantidadBarras; i++) {
+      const indiceDato = Math.floor(i * 2.2);
+      const valor = datos[indiceDato] || 0;
+      const alturaBarra = (valor / 255) * (alto - 10);
+
+      let activoEnFiltro = true;
+      if (this.filtroFrecuencia === "solo_bajos" && i >= 9) activoEnFiltro = false;
+      else if (this.filtroFrecuencia === "voz_agudos" && i < 9) activoEnFiltro = false;
+
+      let color = "#3b8eff";
+      if (i < 8) color = "#ff4466";
+      else if (i < 28) color = "#2be38a";
+
+      ctx.fillStyle = activoEnFiltro ? color : "rgba(100, 110, 140, 0.22)";
+      ctx.fillRect(i * anchoBarra + 1, alto - alturaBarra, anchoBarra - 2, alturaBarra);
+    }
+
+    const xNivel = ancho - 18;
+    ctx.fillStyle = "#181d2e";
+    ctx.fillRect(xNivel, 4, 14, alto - 8);
+    const altoNivel = Math.min(1, nivelProcesado) * (alto - 8);
+    ctx.fillStyle = this._puertaAbierta ? (esGolpe ? "#00ffaa" : "#4f7cff") : "#555e7a";
+    ctx.fillRect(xNivel, alto - 4 - altoNivel, 14, altoNivel);
+
+    const yPuerta = alto - Math.min(0.98, this.puertaRuido) * alto;
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, yPuerta);
+    ctx.lineTo(ancho, yPuerta);
+    ctx.stroke();
+
+    const yDisparo = alto - Math.min(0.98, this.umbralDisparo) * alto;
+    ctx.strokeStyle = "#00e5a0";
+    ctx.beginPath();
+    ctx.moveTo(0, yDisparo);
+    ctx.lineTo(ancho, yDisparo);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = "10px Consolas, monospace";
+    ctx.fillStyle = "#f59e0b";
+    ctx.fillText(`RUIDO ${Math.round(this.puertaRuido * 100)}%`, 6, Math.max(12, yPuerta - 3));
+    ctx.fillStyle = "#00e5a0";
+    ctx.fillText(`GOLPE ${Math.round(this.umbralDisparo * 100)}%`, 95, Math.max(12, yDisparo - 3));
+
+    if (this._calibrando) {
+      ctx.fillStyle = "rgba(245, 158, 11, 0.25)";
+      ctx.fillRect(0, 0, ancho, alto);
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 14px Segoe UI, sans-serif";
+      ctx.fillText("🎯 CALIBRANDO RUIDO AMBIENTE... (Guarda silencio 2s)", 110, alto / 2);
+    }
+  }
+}
