@@ -22,8 +22,6 @@ LuzRitmo/
 ├── THIRD_PARTY_LICENSES.md             # Licencias de componentes de terceros
 ├── CONTRIBUTING.md                     # Pautas de contribucion
 ├── MANUAL_USUARIO.md                   # Guia paso a paso para usuarios finales
-├── .github/
-│   └── workflows/release-windows.yml   # Flujo automatico de compilacion y Release en GitHub
 ├── libs/
 │   └── libusb-1.0.dll                  # Biblioteca dinamica USB (LGPL-2.1)
 ├── data/
@@ -92,24 +90,12 @@ Para instrucciones detalladas de conexion electrica, configuracion `A001` y uso 
 
 ## Generacion y publicacion de Releases (`.exe`)
 
-### Metodo 1: Publicacion automatica con GitHub Actions (recomendado)
-El flujo definido en `.github/workflows/release-windows.yml` compila automaticamente `LuzRitmo.exe`, genera `LuzRitmo-Windows-x64.zip` y publica el artefacto en **Releases** al crear una etiqueta de version:
-
-```powershell
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-### Metodo 2: Empaquetado manual local y subida a Releases
 1. Ejecuta **`compilar_exe.bat`** (o `python -m PyInstaller --clean --noconfirm LuzRitmo.spec`).
 2. Comprime la carpeta resultante `dist\LuzRitmo\` en un archivo `.zip`:
    ```powershell
    Compress-Archive -Path "dist\LuzRitmo\*" -DestinationPath "dist\LuzRitmo-Windows-x64.zip" -Force
    ```
-3. Crea un nuevo Release en `https://github.com/SaulPvr35/LuzRitmo/releases/new` con una etiqueta (por ejemplo `v1.0.0`) y adjunta `dist\LuzRitmo-Windows-x64.zip` como artefacto de descarga, o publicalo mediante GitHub CLI:
-   ```powershell
-   gh release create v1.0.0 dist\LuzRitmo-Windows-x64.zip --title "LuzRitmo v1.0.0" --generate-notes
-   ```
+3. Crea un nuevo Release en `https://github.com/SaulPvr35/LuzRitmo/releases/new` y adjunta `dist\LuzRitmo-Windows-x64.zip` como archivo de descarga.
 
 ---
 
