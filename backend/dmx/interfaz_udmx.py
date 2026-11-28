@@ -137,6 +137,23 @@ class InterfazUDMX:
             except Exception:
                 pass
 
+            # Inicializar el universo DMX completo (512 canales en 0) para que el firmware uDMX
+            # emita tramas DMX512 de longitud estandar compatibles con cualquier decodificador.
+            try:
+                bufer_init = bytes(512)
+                self.biblioteca_libusb.libusb_control_transfer(
+                    manejador,
+                    TIPO_SOLICITUD_VENDOR_OUT,
+                    COMANDO_RANGO_CANALES,
+                    512,
+                    0,
+                    bufer_init,
+                    512,
+                    1000,
+                )
+            except Exception:
+                pass
+
             self.manejador_dispositivo = manejador
             self.conectado = True
             self.ultimo_error = ""
