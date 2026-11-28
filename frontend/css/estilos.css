@@ -251,6 +251,36 @@ html, body {
   color: #ffffff;
 }
 
+/* === BANNER DE DESCONEXION HARDWARE / SERVIDOR === */
+.banner-desconexion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  background-color: #2b151c;
+  border: 1px solid var(--peligro);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+}
+
+.banner-desconexion-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.82rem;
+}
+
+.banner-desconexion-texto strong {
+  color: #fda4af;
+  font-size: 0.88rem;
+}
+
+.banner-desconexion-texto span {
+  color: var(--texto);
+}
+
 /* === BARRA DE PADS EN VIVO === */
 .barra-vivo {
   display: flex;

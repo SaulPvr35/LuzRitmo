@@ -45,6 +45,10 @@ class AplicacionDMX {
       puntoHardware: document.getElementById("puntoHardware"),
       textoHardware: document.getElementById("textoHardware"),
       botonReconectar: document.getElementById("botonReconectar"),
+      bannerDesconexion: document.getElementById("bannerDesconexion"),
+      tituloBannerDesconexion: document.getElementById("tituloBannerDesconexion"),
+      detalleBannerDesconexion: document.getElementById("detalleBannerDesconexion"),
+      btnReintentarBanner: document.getElementById("btnReintentarBanner"),
       tirasPreview: [1, 2, 3, 4, 5, 6].map((i) => document.getElementById(`tiraLed${i}`)),
       valoresPreviewTexto: document.getElementById("valoresPreviewTexto"),
       sliderMaestro: document.getElementById("sliderMaestro"),
@@ -325,7 +329,17 @@ class AplicacionDMX {
     });
 
     // Globales
-    this.dom.botonReconectar.addEventListener("click", () => this._enviarWS({ accion: "reconectar" }));
+    const solicitarReconexion = () => {
+      if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+        this._conectarWebSocket();
+      } else {
+        this._enviarWS({ accion: "reconectar" });
+      }
+    };
+    this.dom.botonReconectar.addEventListener("click", solicitarReconexion);
+    if (this.dom.btnReintentarBanner) {
+      this.dom.btnReintentarBanner.addEventListener("click", solicitarReconexion);
+    }
     this.dom.sliderMaestro.addEventListener("input", (e) => {
       this.dom.textoMaestro.textContent = `${e.target.value}%`;
       this._enviarWS({ accion: "maestro", valor: Number(e.target.value) });
@@ -857,6 +871,12 @@ class AplicacionDMX {
     this.socket.onclose = () => {
       this.dom.puntoHardware.className = "punto-estado error";
       this.dom.textoHardware.textContent = "Servidor desconectado";
+      if (this.dom.bannerDesconexion) {
+        this.dom.bannerDesconexion.classList.remove("oculto");
+        this.dom.tituloBannerDesconexion.textContent = "Servidor local desconectado";
+        this.dom.detalleBannerDesconexion.textContent =
+          "Verifica que LuzRitmo siga abierto. Reintentando conexion automaticamente...";
+      }
       setTimeout(() => this._conectarWebSocket(), 2000);
     };
   }
@@ -962,9 +982,17 @@ class AplicacionDMX {
     if (estado.hardware.conectado) {
       this.dom.puntoHardware.className = "punto-estado conectado";
       this.dom.textoHardware.textContent = "uDMX Conectado";
+      if (this.dom.bannerDesconexion) this.dom.bannerDesconexion.classList.add("oculto");
     } else {
       this.dom.puntoHardware.className = "punto-estado error";
       this.dom.textoHardware.textContent = "uDMX Sin conexión";
+      if (this.dom.bannerDesconexion) {
+        this.dom.bannerDesconexion.classList.remove("oculto");
+        this.dom.tituloBannerDesconexion.textContent = "Adaptador uDMX sin conexion";
+        this.dom.detalleBannerDesconexion.textContent =
+          estado.hardware.ultimo_error ||
+          "Conecta el adaptador USB uDMX y presiona Reintentar conexion. Puedes seguir configurando la interfaz sin interrupciones.";
+      }
     }
 
     this.dom.subtituloSistema.textContent = `Decodificador 24CH (A001) • uDMX ${estado.frecuencia_hz}Hz`;

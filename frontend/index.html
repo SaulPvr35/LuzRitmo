@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LuzRitmo — Control DMX512 y Música</title>
-  <link rel="stylesheet" href="/css/estilos.css?v=7" />
+  <link rel="stylesheet" href="/css/estilos.css?v=8" />
 </head>
 <body>
   <div class="contenedor-app">
@@ -48,6 +48,15 @@
         <button id="botonBlackout" class="btn-blackout" title="Atajo: Barra Espaciadora">BLACKOUT</button>
       </div>
     </header>
+
+    <!-- BANNER DE ESTADO DE CONEXION HARDWARE / SERVIDOR -->
+    <div id="bannerDesconexion" class="banner-desconexion oculto">
+      <div class="banner-desconexion-texto">
+        <strong id="tituloBannerDesconexion">Adaptador uDMX sin conexion</strong>
+        <span id="detalleBannerDesconexion">Conecta el adaptador USB uDMX y presiona Reintentar. Puedes seguir preparando escenas y configuraciones mientras tanto.</span>
+      </div>
+      <button id="btnReintentarBanner" class="btn-primario">Reintentar conexion</button>
+    </div>
 
     <!-- BARRA DE PADS EN VIVO Y TAP TEMPO -->
     <div class="barra-vivo">
@@ -605,7 +614,7 @@
     </footer>
   </div>
 
-  <script src="/js/motor_audio.js?v=6"></script>
-  <script src="/js/aplicacion.js?v=6"></script>
+  <script src="/js/motor_audio.js?v=8"></script>
+  <script src="/js/aplicacion.js?v=8"></script>
 </body>
 </html>
