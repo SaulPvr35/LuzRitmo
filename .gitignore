@@ -11,7 +11,7 @@ build/
 dist/
 *.egg-info/
 *.spec
-!LuzRitmo.spec
+!packaging/LuzRitmo.spec
 *.exe
 *.zip
 

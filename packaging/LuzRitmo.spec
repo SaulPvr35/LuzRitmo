@@ -1,19 +1,22 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
-Especificación de empaquetado PyInstaller (--onedir + --uac-admin) para LuzRitmo.exe.
+Especificacion de empaquetado PyInstaller (--onedir + --uac-admin) para LuzRitmo.exe.
 Genera la carpeta distribuible dist/LuzRitmo/ lista para comprimir en ZIP.
 """
 
+import os
 from PyInstaller.utils.hooks import collect_all
 
+RAIZ = os.path.abspath(os.path.join(SPECPATH, ".."))
+
 datas_extra = [
-    ("frontend", "frontend"),
-    ("data", "data"),
-    ("libs", "libs"),
-    ("LICENSE", "."),
-    ("THIRD_PARTY_LICENSES.md", "."),
-    ("MANUAL_USUARIO.md", "."),
-    ("README.md", "."),
+    (os.path.join(RAIZ, "frontend"), "frontend"),
+    (os.path.join(RAIZ, "data"), "data"),
+    (os.path.join(RAIZ, "libs"), "libs"),
+    (os.path.join(RAIZ, "LICENSE"), "."),
+    (os.path.join(RAIZ, "THIRD_PARTY_LICENSES.md"), "."),
+    (os.path.join(RAIZ, "MANUAL_USUARIO.md"), "."),
+    (os.path.join(RAIZ, "README.md"), "."),
 ]
 
 binaries_extra = []
@@ -41,8 +44,8 @@ for paquete in ("pyaudiowpatch",):
     hiddenimports_extra += h
 
 a = Analysis(
-    ["app.py"],
-    pathex=["."],
+    [os.path.join(RAIZ, "app.py")],
+    pathex=[RAIZ],
     binaries=binaries_extra,
     datas=datas_extra,
     hiddenimports=hiddenimports_extra,

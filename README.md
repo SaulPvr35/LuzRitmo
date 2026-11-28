@@ -14,14 +14,15 @@ Sistema de control de iluminacion DMX512 de 24 canales (6 salidas RGBW) y sincro
 ```text
 LuzRitmo/
 ├── app.py                              # Punto de entrada (.py y PyInstaller .exe)
-├── iniciar_sistema.bat                 # Lanzador automatizado para entorno de desarrollo
-├── compilar_exe.bat                    # Script de empaquetado local con PyInstaller
-├── LuzRitmo.spec                       # Especificacion PyInstaller (--onedir + --uac-admin)
+├── iniciar_sistema.bat                 # Unico lanzador en la raiz para ejecutar el sistema
 ├── requirements.txt                    # Dependencias Python
 ├── LICENSE                             # Licencia MIT
 ├── THIRD_PARTY_LICENSES.md             # Licencias de componentes de terceros
 ├── CONTRIBUTING.md                     # Pautas de contribucion
 ├── MANUAL_USUARIO.md                   # Guia paso a paso para usuarios finales
+├── packaging/                          # Herramientas de empaquetado a .exe (desarrolladores)
+│   ├── compilar_exe.bat
+│   └── LuzRitmo.spec
 ├── libs/
 │   └── libusb-1.0.dll                  # Biblioteca dinamica USB (LGPL-2.1)
 ├── data/
@@ -90,7 +91,7 @@ Para instrucciones detalladas de conexion electrica, configuracion `A001` y uso 
 
 ## Generacion y publicacion de Releases (`.exe`)
 
-1. Ejecuta **`compilar_exe.bat`** (o `python -m PyInstaller --clean --noconfirm LuzRitmo.spec`).
+1. Ejecuta **`packaging\compilar_exe.bat`** (o `python -m PyInstaller --clean --noconfirm packaging\LuzRitmo.spec`).
 2. Comprime la carpeta resultante `dist\LuzRitmo\` en un archivo `.zip`:
    ```powershell
    Compress-Archive -Path "dist\LuzRitmo\*" -DestinationPath "dist\LuzRitmo-Windows-x64.zip" -Force
