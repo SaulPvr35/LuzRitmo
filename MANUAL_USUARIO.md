@@ -1,94 +1,90 @@
 # Manual de Usuario — LuzRitmo
 
-Bienvenido a **LuzRitmo**, tu sistema para controlar tiras LED DMX512 y sincronizarlas al ritmo de tu música (Spotify, YouTube, archivos MP3 o micrófono) desde tu computadora o tu celular.
+Esta guia explica paso a paso como conectar el hardware DMX512 de forma segura, instalar y abrir `LuzRitmo.exe`, conectar dispositivos moviles por Wi-Fi y sincronizar la iluminacion con musica.
 
 ---
 
-## 1. Seguridad Eléctrica y Conexión del Hardware (¡MUY IMPORTANTE!)
+## 1. Seguridad electrica y conexion del hardware
 
-Antes de encender cualquier equipo, revisa estos 3 puntos para proteger tus tiras LED y tu decodificador:
+Antes de energizar el equipo, verifica cuidadosamente las conexiones electricas para evitar danos en las tiras LED o en el decodificador.
 
-### A. Alimentación estricta de DC 5V y polaridad (`DC1+` / `DC1-`)
-> **ADVERTENCIA ELÉCTRICA:** Si tus tiras LED son de **5 Voltios (DC 5V)**, **NUNCA** conectes una fuente de 12V o 24V porque quemarás las tiras LED de inmediato.
+### A. Alimentacion estricta DC 5V y polaridad (`DC1+` / `DC1-`)
+> **ADVERTENCIA ELECTRICA:** Si utilizas tiras LED de **5 Voltios (DC 5V)**, nunca conectes una fuente de 12V o 24V, ya que provocara dano inmediato e irreversible en los LEDs.
 
-1. Verifica la etiqueta de tu fuente de alimentación: debe decir **Output: 5V DC**.
-2. Conecta el cable positivo (**+5V**) al borne **`DC1+`** (o `V+`) de entrada del decodificador DMX de 24 canales.
-3. Conecta el cable negativo (**GND / -**) al borne **`DC1-`** (o `V-`).
-4. **No inviertas la polaridad (`+` con `-`)**; revisa dos veces antes de enchufar a la corriente.
+1. Confirma en la etiqueta de la fuente de alimentacion que la salida sea exactamente **5V DC**.
+2. Conecta el conductor positivo (**+5V**) al borne **`DC1+`** (o `V+`) de entrada de alimentacion del decodificador DMX de 24 canales.
+3. Conecta el conductor negativo (**GND / -**) al borne **`DC1-`** (o `V-`).
+4. Verifica que la polaridad no este invertida antes de conectar la fuente a la red electrica.
 
-### B. Conexión de las Tiras LED (OUTPUT 1 a OUTPUT 6)
-El decodificador de 24 canales tiene **6 salidas independientes** (`OUTPUT 1` hasta `OUTPUT 6`), cada una con 4 canales (Rojo, Verde, Azul y Blanco):
-* El cable positivo común de tu tira LED (**Ánodo Común `V+`**) va al borne **`V+`** de la salida.
-* Los cables de color van a los canales correspondientes:
-  * **OUTPUT 1:** Canales `1` (Rojo), `2` (Verde), `3` (Azul), `4` (Blanco).
-  * **OUTPUT 2 a OUTPUT 6:** Canales `5–24` de la misma manera.
-* *(Si al elegir Rojo en pantalla tu tira enciende Verde, no necesitas recablear: en la pestaña **Configuración** puedes cambiar el orden de `RGBW` a `GRBW`).*
+### B. Conexion de tiras LED (`OUTPUT 1` a `OUTPUT 6`)
+El decodificador de 24 canales dispone de **6 salidas independientes** (`OUTPUT 1` a `OUTPUT 6`), cada una con 4 canales (Rojo, Verde, Azul y Blanco):
+- El conductor positivo comun de la tira LED (**Anodo Comun `V+`**) se conecta al borne **`V+`** de la salida.
+- Los conductores de color se conectan a los canales de la salida correspondiente:
+  - **OUTPUT 1:** Canales `1` (Rojo), `2` (Verde), `3` (Azul) y `4` (Blanco).
+  - **OUTPUT 2 a OUTPUT 6:** Canales `5` a `24` siguiendo el mismo orden.
+- Si al seleccionar Rojo en pantalla se ilumina otro color, puedes corregir el mapeo desde la pestana **Configuracion** (por ejemplo, cambiando `RGBW` a `GRBW`) sin modificar el cableado.
 
-### C. Configurar el Decodificador en modo `A001` y cable DMX
-1. En la pantallita digital del decodificador, asegúrate de que muestre **`A001`** (Dirección DMX inicial 1).
-2. Conecta tu interfaz USB **`uDMX`** a un puerto USB de la computadora y el cable DMX (`D+`, `D-`, `GND`) a la entrada `DMX IN` del decodificador.
-   * *Tip:* Si al mover los controles no enciende la tira, prueba invertir entre sí los dos cables de datos (`D+` y `D-`) en la entrada del decodificador.
-
----
-
-## 2. Cómo Descargar y Abrir LuzRitmo (`LuzRitmo.exe`)
-
-1. Descarga el archivo **`.zip` completo** desde la sección **Releases** de GitHub.
-2. **Descomprime toda la carpeta** (clic derecho → *Extraer todo...*). No ejecutes el programa directamente desde adentro del `.zip`.
-3. Entra a la carpeta extraída y haz doble clic en **`LuzRitmo.exe`**.
-
-### ¿Te aparece una pantalla azul de "Windows protegió su PC" (SmartScreen)?
-Es completamente normal en programas nuevos independientes que no pagan un certificado comercial de Microsoft. Para abrirlo de forma segura:
-1. Haz clic en el texto **"Más información"** (*More info*).
-2. Aparecerá el botón **"Ejecutar de todas formas"** (*Run anyway*). Haz clic ahí.
-3. Cuando Windows pregunte *"¿Quieres permitir que esta aplicación haga cambios en el dispositivo?"* (permisos de Administrador / UAC), haz clic en **Sí**. Esto permite abrir el puerto Wi-Fi para tu celular y comunicarse con el adaptador USB.
-
-En un par de segundos se abrirá una ventana negra con información y automáticamente se abrirá tu navegador en **`http://127.0.0.1:8090`**.
-*(No cierres la ventana negra mientras estés usando las luces; al cerrarla las luces se apagarán automáticamente).*
+### C. Direccion DMX `A001` y cable de senal
+1. Configura la pantalla digital del decodificador en modo **`A001`** (direccion inicial DMX 1).
+2. Conecta la interfaz USB `uDMX` a un puerto USB de la computadora y el cable DMX (`D+`, `D-`, `GND`) a la entrada `DMX IN` del decodificador.
+3. Si los canales no responden al mover los controles, verifica la conexion de `GND` e invierte entre si los conductores `D+` y `D-` en la entrada del decodificador.
 
 ---
 
-## 3. Cómo Controlar las Luces desde tu Celular o Tablet (Wi-Fi)
+## 2. Descarga y ejecucion de `LuzRitmo.exe`
 
-1. Conecta tu celular o tablet a la **misma red Wi-Fi** que tu computadora.
-2. Mira la ventana negra de LuzRitmo (o entra a la pestaña **⚙️ Configuración** en la PC): verás una dirección parecida a:
-   ```text
-   http://192.168.1.45:8090
-   ```
-3. Escribe exactamente esa dirección en Chrome o Safari de tu celular. ¡Listo! Tendrás toda la consola adaptada a pantalla táctil en tiempo real.
+1. Descarga el archivo **`LuzRitmo-Windows-x64.zip`** completo desde la seccion **Releases** en GitHub.
+2. Extrae todo el contenido del archivo `.zip` en una carpeta local (clic derecho -> *Extraer todo*). No ejecutes el programa directamente dentro del archivo comprimido.
+3. Abre la carpeta extraida y ejecuta **`LuzRitmo.exe`**.
 
----
+### Aviso de Windows SmartScreen y permisos de Administrador
+Al ser una aplicacion independiente sin certificado comercial, Windows puede mostrar la pantalla **Windows protegio su PC**:
+1. Haz clic en **Mas informacion**.
+2. Selecciona **Ejecutar de todas formas**.
+3. Cuando aparezca la ventana de Control de Cuentas de Usuario (UAC), selecciona **Si** para permitir la configuracion del puerto `8090` en el Firewall y el acceso a la interfaz USB.
 
-## 4. Cómo Sincronizar Música con tus Luces
-
-### Opción 1: Spotify, YouTube, Apple Music o cualquier app (Recomendada)
-1. Pon tu música favorita en **Spotify, YouTube o cualquier programa** en tu computadora.
-2. En LuzRitmo, entra a **🎵 Música + Luces** y presiona el botón morado **`🎧 Spotify / YouTube / PC (1 Clic)`**.
-3. Si tienes varias salidas de audio (por ejemplo bocinas y audífonos Bluetooth), elige la que estés escuchando en el selector **`🔊 Salida de Windows (Spotify/YT)`**.
-
-### Opción 2: Enviar música por Bluetooth a tu bocina o PC
-* Si conectas una **bocina Bluetooth a tu PC**, simplemente selecciona esa bocina en el selector **`🔊 Salida de Windows (Spotify/YT)`** y dale clic a **`🎧 Spotify / YouTube / PC (1 Clic)`**.
-* Si tu música suena en una bocina externa independiente (no conectada a la PC), usa el botón **`🎙️ Micrófono en Vivo`**, guarda silencio 2 segundos y presiona **`🎯 Calibrar Ruido (2s)`** para que ignore el ruido de fondo de la habitación.
-
-### Opción 3: Reproductor MP3 / WAV integrado
-* Haz clic en **`📂 Cargar MP3 / WAV`** o arrastra tus canciones directamente al cuadro del reproductor y presiona **Reproducir**.
+Al iniciar, se abrira una ventana de consola y el navegador mostrara automaticamente `http://127.0.0.1:8090`. Manten abierta la ventana de consola mientras utilizas el sistema; al cerrarla, todos los canales DMX se apagaran automaticamente.
 
 ---
 
-## 5. Personalizar tus 6 Tiras de Luces
+## 3. Control desde celular o tablet por Wi-Fi
 
-En la parte inferior de **🎵 Música + Luces** tienes el panel **3. Personalización Individual y por Conjuntos**:
-* **1 color fijo por tira (solo intensidad):** En cada tira (`OUT 1` a `OUT 6`), elige tu color en *Color Fijo* y deja *Comportamiento Color* en **`1 Color Fijo`**. Así esa tira nunca cambia de color y solo sube y baja su brillo con la música.
-* **Separar por sonidos:** Pon por ejemplo `OUT 1–2` en **Bajos / Bombo**, `OUT 3–4` en **Medios / Voces** y `OUT 5–6` en **Agudos / Brillo**.
-* **Combinaciones rápidas:** Usa los botones de 1 clic (*Ecualizador 6 Bandas*, *Bajos vs Agudos*, *Impares Bombo / Pares Voces*, *Club Sidechain*, *Ambiente Fijo + Música*).
+1. Conecta el celular o tablet a la **misma red Wi-Fi** que la computadora.
+2. Consulta la direccion LAN que aparece en la ventana de consola o en la pestana **Configuracion** (formato `http://<IP-local>:8090`).
+3. Ingresa esa direccion en el navegador del dispositivo movil para operar la consola de forma remota.
 
 ---
 
-## 6. Solución Rápida de Problemas
+## 4. Sincronizacion con musica
 
-| Problema | Solución |
+### Opcion 1: Spotify, YouTube y aplicaciones de escritorio (WASAPI)
+1. Reproduce musica en Spotify, YouTube o cualquier aplicacion en la computadora.
+2. En la pestana **Musica + Luces**, presiona **Spotify / YouTube / PC (1 Clic)**.
+3. Si utilizas varias salidas de audio (bocinas, audifonos o dispositivos Bluetooth conectados a la PC), selecciona la salida activa en el selector **Salida de Windows (Spotify/YT)**.
+
+### Opcion 2: Audio por Bluetooth
+- Si el audio se envia desde la computadora hacia una bocina Bluetooth, selecciona dicha bocina en el selector **Salida de Windows (Spotify/YT)** y activa la captura de audio del sistema.
+- Si el audio suena en una bocina externa independiente a la PC, utiliza **Microfono en Vivo**, guarda silencio durante 2 segundos y presiona **Calibrar Ruido (2s)** para ajustar automaticamente la puerta de ruido.
+
+### Opcion 3: Reproductor local integrado
+- Selecciona **Cargar MP3 / WAV** o arrastra los archivos de audio al area del reproductor y presiona **Reproducir**.
+
+---
+
+## 5. Personalizacion de las 6 salidas (`OUT 1` a `OUT 6`)
+
+En la seccion **3. Personalizacion Individual y por Conjuntos** dentro de **Musica + Luces**:
+- **Un color fijo por tira (solo intensidad):** Selecciona el color deseado en *Color Fijo* y configura *Comportamiento Color* en **1 Color Fijo**. La tira mantendra ese color y solo variara su brillo segun el sonido.
+- **Separacion por frecuencias:** Asigna frecuencias independientes a cada salida (por ejemplo, `OUT 1–2` en *Bajos / Bombo*, `OUT 3–4` en *Medios / Voces* y `OUT 5–6` en *Agudos / Brillo*).
+- **Edicion por grupos y combinaciones:** Utiliza los botones de combinacion rapida o la barra *Editar Conjunto* para modificar grupos `A`, `B`, `C`, impares o pares simultaneamente.
+
+---
+
+## 6. Resolucion de problemas frecuentes
+
+| Sintoma | Accion recomendada |
 | :--- | :--- |
-| Aparece **"uDMX Sin conexión"** | Desconecta y vuelve a conectar el adaptador USB. Asegúrate de no tener abierto otro programa DMX (como QLC+) al mismo tiempo. |
-| Las luces no cambian con la música | Verifica que el botón **BLACKOUT** no esté activado en rojo y que el **MAESTRO** esté por encima de `0%`. Si usas micrófono, presiona **Calibrar Ruido (2s)**. |
-| No puedo entrar desde mi celular | Asegúrate de que el celular y la PC estén en el mismo Wi-Fi y que hayas aceptado el permiso de Administrador al abrir `LuzRitmo.exe` (para permitir el puerto `8090` en el Firewall). |
-| El color Rojo sale Verde | Ve a **⚙️ Configuración** y cambia el orden de esa salida de `RGBW` a `GRBW`, luego guarda. |
+| Estado **uDMX Sin conexion** | Desconecta y reconecta el adaptador USB. Cierra cualquier otro software DMX (como QLC+) que pueda estar usando el dispositivo. |
+| Las luces no responden a la musica | Verifica que **BLACKOUT** este desactivado y que el control **MAESTRO** sea mayor que `0%`. En modo microfono, ejecuta **Calibrar Ruido (2s)**. |
+| No se puede abrir desde el celular | Confirma que ambos dispositivos compartan la misma red Wi-Fi y que el programa se haya ejecutado con permisos de Administrador para habilitar el puerto `8090` en el Firewall. |
+| Los colores rojo y verde aparecen invertidos | Abre la pestana **Configuracion**, cambia el orden de esa salida de `RGBW` a `GRBW` y guarda la configuracion. |

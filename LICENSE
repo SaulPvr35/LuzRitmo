@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 Saúl Palomino (Johan Saul Palomino Mut)
+Copyright (c) 2026 LuzRitmo Contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -22,9 +22,9 @@ SOFTWARE.
 
 ---
 
-Cláusula adicional de exención de responsabilidad eléctrica y de hardware:
-El uso de este software con interfaces USB-DMX, decodificadores DMX512, fuentes
-de alimentación DC y tiras LED es responsabilidad exclusiva del usuario. El autor
-no se hace responsable por daños materiales, sobrecargas, inversiones de polaridad,
-cortocircuitos o fallos en equipos derivados de una instalación o alimentación
-eléctrica incorrecta.
+Exencion de responsabilidad electrica y de hardware:
+El uso de este software junto con interfaces USB-DMX, decodificadores DMX512,
+fuentes de alimentacion DC y tiras LED es responsabilidad exclusiva del usuario.
+Los colaboradores del proyecto no asumen responsabilidad por danos materiales,
+sobrecargas, inversiones de polaridad, cortocircuitos o fallos de hardware
+derivados de una instalacion o alimentacion electrica incorrecta.

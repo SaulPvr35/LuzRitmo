@@ -6,14 +6,16 @@ __pycache__/
 venv/
 env/
 
-# Empaquetado / Build
+# Compilacion y distribucion (publicar unicamente en GitHub Releases)
 build/
 dist/
 *.egg-info/
 *.spec
 !LuzRitmo.spec
+*.exe
+*.zip
 
-# Sistema operativo y temporales
+# Sistema operativo, logs y temporales
 .DS_Store
 Thumbs.db
 desktop.ini
