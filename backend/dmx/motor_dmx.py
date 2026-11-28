@@ -104,6 +104,8 @@ class MotorDMX:
         self._hilo_transmision = None
         self._tiempo_inicio = time.perf_counter()
         self._ultimo_intento_reconexion = 0.0
+        self._ultima_trama_enviada = None
+        self._ultimo_envio_usb = 0.0
         self._ultimo_cambio_aleatorio = 0.0
         self._color_aleatorio_actual = (255, 0, 128, 0)
         self._proximo_relampago = 0.0
@@ -591,7 +593,16 @@ class MotorDMX:
                 trama_fisica = self._aplicar_gamma_y_mapeo(trama_logica)
 
             if self.interfaz.conectado:
-                self.interfaz.enviar_trama(trama_fisica, canal_inicio=1)
+                debe_enviar = (
+                    trama_fisica != self._ultima_trama_enviada
+                    or (inicio_ciclo - self._ultimo_envio_usb) >= 0.5
+                )
+                if debe_enviar:
+                    if self.interfaz.enviar_trama(trama_fisica, canal_inicio=1):
+                        self._ultima_trama_enviada = list(trama_fisica)
+                        self._ultimo_envio_usb = inicio_ciclo
+            else:
+                self._ultima_trama_enviada = None
 
             transcurrido = time.perf_counter() - inicio_ciclo
             tiempo_espera = intervalo_cuadro - transcurrido
