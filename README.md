@@ -23,8 +23,6 @@ LuzRitmo/
 ├── CONTRIBUTING.md                     # Pautas de contribucion
 ├── MANUAL_USUARIO.md                   # Guia paso a paso para usuarios finales
 ├── .github/
-│   ├── ISSUE_TEMPLATE/                 # Plantillas de reporte de errores y mejoras
-│   ├── PULL_REQUEST_TEMPLATE.md        # Plantilla de Pull Request
 │   └── workflows/release-windows.yml   # Flujo automatico de compilacion y Release en GitHub
 ├── libs/
 │   └── libusb-1.0.dll                  # Biblioteca dinamica USB (LGPL-2.1)
