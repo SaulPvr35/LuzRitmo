@@ -73,6 +73,18 @@ class InterfazUDMX:
         self.biblioteca_libusb.libusb_close.argtypes = [ctypes.c_void_p]
         self.biblioteca_libusb.libusb_close.restype = None
 
+        self.biblioteca_libusb.libusb_claim_interface.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_int,
+        ]
+        self.biblioteca_libusb.libusb_claim_interface.restype = ctypes.c_int
+
+        self.biblioteca_libusb.libusb_release_interface.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_int,
+        ]
+        self.biblioteca_libusb.libusb_release_interface.restype = ctypes.c_int
+
         self.biblioteca_libusb.libusb_control_transfer.argtypes = [
             ctypes.c_void_p,
             ctypes.c_uint8,
@@ -120,6 +132,11 @@ class InterfazUDMX:
                 self.conectado = False
                 return False
 
+            try:
+                self.biblioteca_libusb.libusb_claim_interface(manejador, 0)
+            except Exception:
+                pass
+
             self.manejador_dispositivo = manejador
             self.conectado = True
             self.ultimo_error = ""
@@ -128,6 +145,12 @@ class InterfazUDMX:
     def _cerrar_interno(self):
         """Cierra los manejadores USB sin adquirir el candado (uso interno)."""
         if self.manejador_dispositivo and self.biblioteca_libusb:
+            try:
+                self.biblioteca_libusb.libusb_release_interface(
+                    self.manejador_dispositivo, 0
+                )
+            except Exception:
+                pass
             try:
                 self.biblioteca_libusb.libusb_close(self.manejador_dispositivo)
             except Exception:

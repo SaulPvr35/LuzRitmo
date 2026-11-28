@@ -104,6 +104,7 @@ class MotorAudioReactivo {
     this._pulsoPorTira = [0, 0, 0, 0, 0, 0];
     this._colorIdxPorTira = [0, 1, 2, 3, 4, 0];
     this._ultimoGolpeTiraMs = [0, 0, 0, 0, 0, 0];
+    this._tiraEncendidaPrevia = [false, false, false, false, false, false];
 
     // Calibración 2s
     this._calibrando = false;
@@ -462,8 +463,21 @@ class MotorAudioReactivo {
       let escala = minB + intens * Math.max(0, maxB - minB);
       if (escala < 0.015) escala = 0;
 
+      // Detectar transicion APAGADO -> ENCENDIDO para asignar nuevo color en cada encendido
+      const encendidaAhora = escala > 0.03;
+      if (encendidaAhora && !this._tiraEncendidaPrevia[idx]) {
+        if (regla.modo_color === "cambia_al_encender") {
+          this._colorIdxPorTira[idx] = (this._colorIdxPorTira[idx] + 1) % paleta.length;
+        } else if (regla.modo_color === "aleatorio_al_encender" && paleta.length > 1) {
+          const actualC = this._colorIdxPorTira[idx] % paleta.length;
+          const opciones = paleta.map((_, i) => i).filter((i) => i !== actualC);
+          this._colorIdxPorTira[idx] = opciones[Math.floor(Math.random() * opciones.length)];
+        }
+      }
+      this._tiraEncendidaPrevia[idx] = encendidaAhora;
+
       let cr, cg, cb, cw;
-      if (regla.modo_color === "cambia_golpe") {
+      if (["cambia_golpe", "cambia_al_encender", "aleatorio_al_encender"].includes(regla.modo_color)) {
         [cr, cg, cb, cw] = paleta[this._colorIdxPorTira[idx] % paleta.length];
       } else if (regla.modo_color === "espectro") {
         ({ r: cr, g: cg, b: cb, w: cw } = trama.color);

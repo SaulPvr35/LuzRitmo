@@ -310,13 +310,17 @@
 
           <!-- Presets de combinaciones rápidas (1 clic) -->
           <div class="barra-combos-tiras" id="barraCombosTiras">
-            <button class="btn-combo-tira" data-combo="ecualizador6">🎛️ Ecualizador 6 Bandas (Color Fijo)</button>
-            <button class="btn-combo-tira" data-combo="bajos_vs_agudos">🥁 Bajos (1-3) vs Agudos (4-6)</button>
-            <button class="btn-combo-tira" data-combo="impares_pares">⚖️ Impares Bombo / Pares Voces</button>
-            <button class="btn-combo-tira" data-combo="club_sidechain">🪩 Club Sidechain (Bombo + Bombeo)</button>
-            <button class="btn-combo-tira" data-combo="ambiente_acento">🏠 Ambiente Fijo (1-2) + Música (3-6)</button>
-            <button class="btn-combo-tira" data-combo="todas_cambia_golpe">✨ Todas Cambian en Golpe</button>
-            <button class="btn-combo-tira" data-combo="todas_un_color">💡 Color Fijo por Tira (Solo Intensidad)</button>
+            <button class="btn-combo-tira" data-combo="ecualizador6_dinamico">Ecualizador 6 Bandas (Cambia al Encender)</button>
+            <button class="btn-combo-tira" data-combo="ecualizador6_aleatorio">Ecualizador 6 Bandas (Color Aleatorio)</button>
+            <button class="btn-combo-tira" data-combo="ecualizador6">Ecualizador 6 Bandas (Color Fijo)</button>
+            <button class="btn-combo-tira" data-combo="bajos_agudos_dinamico">Bajos (1-3) vs Agudos (4-6) Cambiando Color</button>
+            <button class="btn-combo-tira" data-combo="bajos_vs_agudos">Bajos (1-3) vs Agudos (4-6) Fijo</button>
+            <button class="btn-combo-tira" data-combo="impares_pares">Impares Bombo / Pares Voces</button>
+            <button class="btn-combo-tira" data-combo="fiesta_multibanda">Fiesta Multibanda (Pulsos + Estrobo)</button>
+            <button class="btn-combo-tira" data-combo="club_sidechain">Club Sidechain (Bombo + Bombeo)</button>
+            <button class="btn-combo-tira" data-combo="ambiente_acento">Ambiente Fijo (1-2) + Musica (3-6)</button>
+            <button class="btn-combo-tira" data-combo="todas_cambia_golpe">Todas Cambian en Golpe</button>
+            <button class="btn-combo-tira" data-combo="todas_un_color">Color Fijo por Tira (Solo Intensidad)</button>
           </div>
 
           <!-- Edición en conjunto por Grupo -->
@@ -342,8 +346,10 @@
             <select id="selectColorModoMasivo" class="select-oscuro mini">
               <option value="">-- Modo Color --</option>
               <option value="color_fijo">1 Color Fijo (Solo Intensidad)</option>
+              <option value="cambia_al_encender">Cambia Color al Encender</option>
+              <option value="aleatorio_al_encender">Color Aleatorio al Encender</option>
               <option value="cambia_golpe">Cambia Color en Golpe</option>
-              <option value="espectro">Espectro Dinámico</option>
+              <option value="espectro">Espectro Dinamico</option>
             </select>
             <select id="selectReaccionMasivo" class="select-oscuro mini">
               <option value="">-- Reacción --</option>
@@ -614,7 +620,7 @@
     </footer>
   </div>
 
-  <script src="/js/motor_audio.js?v=8"></script>
-  <script src="/js/aplicacion.js?v=8"></script>
+  <script src="/js/motor_audio.js?v=9"></script>
+  <script src="/js/aplicacion.js?v=9"></script>
 </body>
 </html>

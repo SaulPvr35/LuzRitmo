@@ -112,6 +112,7 @@ class CapturadorAudioSistema:
         self._pulso_por_tira = [0.0] * 6
         self._color_idx_por_tira = [0, 1, 2, 3, 4, 0]
         self._ultimo_golpe_tira_ms = [0.0] * 6
+        self._tira_encendida_previa = [False] * 6
 
         # Calibración
         self._calibrando = False
@@ -612,8 +613,20 @@ class CapturadorAudioSistema:
                 if escala < 0.015:
                     escala = 0.0
 
+                # Detectar transicion APAGADO -> ENCENDIDO para cambiar de color limpio al volver a encender
+                encendida_ahora = escala > 0.03
+                if encendida_ahora and not self._tira_encendida_previa[idx]:
+                    modo_col_tmp = regla.get("modo_color", "color_fijo")
+                    if modo_col_tmp == "cambia_al_encender":
+                        self._color_idx_por_tira[idx] = (self._color_idx_por_tira[idx] + 1) % len(paleta)
+                    elif modo_col_tmp == "aleatorio_al_encender" and len(paleta) > 1:
+                        actual_c = self._color_idx_por_tira[idx] % len(paleta)
+                        opciones = [i for i in range(len(paleta)) if i != actual_c]
+                        self._color_idx_por_tira[idx] = random.choice(opciones)
+                self._tira_encendida_previa[idx] = encendida_ahora
+
                 modo_col = regla.get("modo_color", "color_fijo")
-                if modo_col == "cambia_golpe":
+                if modo_col in ("cambia_golpe", "cambia_al_encender", "aleatorio_al_encender"):
                     cr, cg, cb, cw = paleta[self._color_idx_por_tira[idx] % len(paleta)]
                 elif modo_col == "espectro":
                     cr, cg, cb, cw = r, g, b, w

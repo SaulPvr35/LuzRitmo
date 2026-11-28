@@ -1344,7 +1344,23 @@ class AplicacionDMX {
       ...extra,
     });
 
-    if (tipoCombo === "ecualizador6") {
+    if (tipoCombo === "ecualizador6_dinamico") {
+      const bandas = ["sub_bajos", "bajos", "medios_bajos", "medios", "agudos", "agudos"];
+      this.reglasSalidas = bandas.map((b, i) => base(i, { color: coloresEq[i], banda: b, modo_color: "cambia_al_encender", reaccion: "apagado_enciende" }));
+    } else if (tipoCombo === "ecualizador6_aleatorio") {
+      const bandas = ["sub_bajos", "bajos", "medios_bajos", "medios", "agudos", "agudos"];
+      this.reglasSalidas = bandas.map((b, i) => base(i, { color: coloresEq[i], banda: b, modo_color: "aleatorio_al_encender", reaccion: "apagado_enciende" }));
+    } else if (tipoCombo === "bajos_agudos_dinamico") {
+      this.reglasSalidas = [0, 1, 2, 3, 4, 5].map((i) =>
+        base(i, { grupo: i < 3 ? "A" : "B", banda: i < 3 ? "bajos" : "agudos", modo_color: "cambia_al_encender", reaccion: i < 3 ? "pulso_golpe" : "apagado_enciende" })
+      );
+    } else if (tipoCombo === "fiesta_multibanda") {
+      this.reglasSalidas = [0, 1, 2, 3, 4, 5].map((i) => {
+        if (i < 2) return base(i, { grupo: "A", banda: "bajos", modo_color: "cambia_al_encender", reaccion: "pulso_golpe" });
+        if (i < 4) return base(i, { grupo: "B", banda: "medios", modo_color: "aleatorio_al_encender", reaccion: "apagado_enciende" });
+        return base(i, { grupo: "C", banda: "agudos", modo_color: "aleatorio_al_encender", reaccion: "estrobo_golpe" });
+      });
+    } else if (tipoCombo === "ecualizador6") {
       const bandas = ["sub_bajos", "bajos", "medios_bajos", "medios", "agudos", "agudos"];
       this.reglasSalidas = bandas.map((b, i) => base(i, { color: coloresEq[i], banda: b, modo_color: "color_fijo", reaccion: "apagado_enciende" }));
     } else if (tipoCombo === "bajos_vs_agudos") {
@@ -1437,6 +1453,8 @@ class AplicacionDMX {
             <span>Comportamiento Color</span>
             <select class="t-modo-color">
               <option value="color_fijo" ${r.modo_color === "color_fijo" ? "selected" : ""}>1 Color Fijo</option>
+              <option value="cambia_al_encender" ${r.modo_color === "cambia_al_encender" ? "selected" : ""}>Cambia al Encender</option>
+              <option value="aleatorio_al_encender" ${r.modo_color === "aleatorio_al_encender" ? "selected" : ""}>Aleatorio al Encender</option>
               <option value="cambia_golpe" ${r.modo_color === "cambia_golpe" ? "selected" : ""}>Cambia en Golpe</option>
               <option value="espectro" ${r.modo_color === "espectro" ? "selected" : ""}>Espectro</option>
             </select>
