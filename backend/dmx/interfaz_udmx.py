@@ -28,7 +28,6 @@ class InterfazUDMX:
         self.manejador_dispositivo = None
         self.conectado = False
         self.ultimo_error = ""
-        self._errores_consecutivos = 0
         self._candado_usb = threading.Lock()
         self._cargar_biblioteca()
 
@@ -124,7 +123,6 @@ class InterfazUDMX:
             self.manejador_dispositivo = manejador
             self.conectado = True
             self.ultimo_error = ""
-            self._errores_consecutivos = 0
             return True
 
     def _cerrar_interno(self):
@@ -179,22 +177,13 @@ class InterfazUDMX:
 
             if resultado < 0:
                 texto_error = self.biblioteca_libusb.libusb_strerror(resultado)
-                desc_error = (
-                    texto_error.decode("utf-8", errors="ignore")
-                    if texto_error
-                    else "Desconocido"
+                self.ultimo_error = (
+                    f"Fallo de transferencia USB ({resultado}): "
+                    f"{texto_error.decode('utf-8', errors='ignore') if texto_error else 'Desconocido'}"
                 )
-                self._errores_consecutivos += 1
-
-                # Errores transitorios tipicos de V-USB (-9 Pipe / -7 Timeout): tolerar hasta 4 antes de cerrar
-                if resultado in (-9, -7) and self._errores_consecutivos < 4:
-                    return False
-
-                self.ultimo_error = f"Fallo de transferencia USB ({resultado}): {desc_error}"
                 self._cerrar_interno()
                 return False
 
-            self._errores_consecutivos = 0
             return resultado == cantidad
 
     def obtener_estado(self):
