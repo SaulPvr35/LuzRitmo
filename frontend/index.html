@@ -80,7 +80,7 @@
     <nav class="barra-pestanas">
       <button class="pestana activa" data-pestana="musica">🎵 Música + Luces</button>
       <button class="pestana" data-pestana="rgbw">🎨 RGBW y Escenas</button>
-      <button class="pestana" data-pestana="efectos">✨ Efectos (12)</button>
+      <button class="pestana" data-pestana="efectos">Efectos (24)</button>
       <button class="pestana" data-pestana="secuencias">🎬 Secuencias</button>
       <button class="pestana" data-pestana="consola24">🎚️ Consola 24CH</button>
       <button class="pestana" data-pestana="config">⚙️ Configuración</button>
@@ -144,11 +144,15 @@
                 <span>🎨 Paleta de Colores Musical:</span>
                 <select id="selectorPaletaAudio" class="select-oscuro mini">
                   <option value="neon">Neón Cyberpunk</option>
-                  <option value="fuego">Fuego / Tropical</option>
+                  <option value="fuego">Fuego / Calido</option>
                   <option value="oceano">Océano / Hielo</option>
                   <option value="rave">Rave Morado / Verde</option>
                   <option value="arcoiris">Arcoíris Total</option>
-                  <option value="personalizada">✨ Personalizada (3 Colores)</option>
+                  <option value="vaporwave">Vaporwave / Synthwave</option>
+                  <option value="navidad">Festivo / Navidad</option>
+                  <option value="tropical">Tropical / Verano</option>
+                  <option value="monocromo_blanco">Monocromo Blanco / Hielo</option>
+                  <option value="personalizada">Personalizada (3 Colores)</option>
                 </select>
               </div>
               <div id="cajaColoresPersonalizados" class="fila-colores-propios oculto">
@@ -215,22 +219,30 @@
               </div>
             </div>
 
-            <!-- 12 Modos Reactivos -->
+            <!-- 20 Modos Reactivos -->
             <div class="grupo-control">
-              <label class="etiqueta-bloque">Modo de Reacción Lumínica (12 modos):</label>
+              <label class="etiqueta-bloque">Modo de Reaccion Luminica (20 modos):</label>
               <div class="selector-modos-audio" id="selectorModosAudio">
-                <button class="chip-modo" data-modo-audio="apagado_enciende">💡 Apagado → Enciende</button>
-                <button class="chip-modo activo" data-modo-audio="apagado_cambia">✨ Apagado → Enciende y Cambia</button>
-                <button class="chip-modo" data-modo-audio="fijo_cambia_golpe">🎨 Fijo → Cambia en Golpe</button>
-                <button class="chip-modo" data-modo-audio="solo_bombo">🥁 Solo Bombo / Bajos</button>
-                <button class="chip-modo" data-modo-audio="espectro">🌈 Espectro RGB + Beat</button>
-                <button class="chip-modo" data-modo-audio="club">🪩 Club / Fiesta</button>
-                <button class="chip-modo" data-modo-audio="estrobo_beat">⚡ Estrobo en Golpes</button>
-                <button class="chip-modo" data-modo-audio="semaforo_volumen">📊 Nivel Volumen (VU)</button>
-                <button class="chip-modo" data-modo-audio="energia">🔥 Pulso Cálido</button>
-                <button class="chip-modo" data-modo-audio="dual_bajo_agudo">🌓 Dual Bajo / Agudo</button>
-                <button class="chip-modo" data-modo-audio="aplauso_switch">👏 Switch por Aplauso</button>
-                <button class="chip-modo" data-modo-audio="onda_chill">🌊 Chill / Lo-Fi</button>
+                <button class="chip-modo" data-modo-audio="apagado_enciende">Apagado -> Enciende</button>
+                <button class="chip-modo activo" data-modo-audio="apagado_cambia">Apagado -> Enciende y Cambia</button>
+                <button class="chip-modo" data-modo-audio="fijo_cambia_golpe">Fijo -> Cambia en Golpe</button>
+                <button class="chip-modo" data-modo-audio="solo_bombo">Solo Bombo / Bajos</button>
+                <button class="chip-modo" data-modo-audio="espectro">Espectro RGB + Beat</button>
+                <button class="chip-modo" data-modo-audio="club">Club / Fiesta</button>
+                <button class="chip-modo" data-modo-audio="estrobo_beat">Estrobo en Golpes</button>
+                <button class="chip-modo" data-modo-audio="pulso_doble">Doble Destello (2x)</button>
+                <button class="chip-modo" data-modo-audio="sidechain_inverso">Bombeo Inverso (Sidechain)</button>
+                <button class="chip-modo" data-modo-audio="semaforo_volumen">Nivel Volumen (VU)</button>
+                <button class="chip-modo" data-modo-audio="energia">Pulso Calido</button>
+                <button class="chip-modo" data-modo-audio="fuego_musical">Fuego al Ritmo</button>
+                <button class="chip-modo" data-modo-audio="arcoiris_ritmo">Arcoiris Acelerado</button>
+                <button class="chip-modo" data-modo-audio="aurora_musical">Aurora Reactiva</button>
+                <button class="chip-modo" data-modo-audio="tormenta_musical">Tormenta / Relampagos</button>
+                <button class="chip-modo" data-modo-audio="psicodelico">Psicodelico / Neones</button>
+                <button class="chip-modo" data-modo-audio="dual_bajo_agudo">Dual Bajo / Agudo</button>
+                <button class="chip-modo" data-modo-audio="aplauso_switch">Switch por Aplauso</button>
+                <button class="chip-modo" data-modo-audio="vela_ambiente">Vela / Calido Suave</button>
+                <button class="chip-modo" data-modo-audio="onda_chill">Chill / Lo-Fi</button>
               </div>
             </div>
 
@@ -265,7 +277,7 @@
             <!-- Filtro de Frecuencia y Auto-Ganancia -->
             <div class="fila-filtros-audio">
               <div class="fila-dist">
-                <span>🎯 Escuchar solo:</span>
+                <span>Escuchar solo:</span>
                 <select id="selectorFiltroFrecuencia" class="select-oscuro mini">
                   <option value="solo_bajos" selected>Solo Bajos / Bombo (Ignora voces)</option>
                   <option value="musical">Rango Musical Balanceado</option>
@@ -275,6 +287,35 @@
               </div>
               <label class="check-inline">
                 <input type="checkbox" id="checkAgc" /> Auto-Ganancia (AGC)
+              </label>
+            </div>
+
+            <!-- Reglas avanzadas de cambio de color, curva de contraste y extras -->
+            <div class="fila-filtros-audio">
+              <div class="fila-dist">
+                <span>Cambiar color en:</span>
+                <select id="selectorCriterioDisparo" class="select-oscuro mini">
+                  <option value="golpe_beat" selected>Cada golpe / Beat</option>
+                  <option value="cada_2_golpes">Cada 2 golpes (Medio tiempo)</option>
+                  <option value="cada_4_golpes">Cada 4 golpes (Por compas)</option>
+                  <option value="cambio_energia">Solo en Drops / Picos fuertes</option>
+                  <option value="silencio_a_sonido">Al volver del silencio</option>
+                </select>
+              </div>
+              <div class="fila-dist">
+                <span>Contraste:</span>
+                <select id="selectorCurvaRespuesta" class="select-oscuro mini">
+                  <option value="dinamica" selected>Dinamica (Musical)</option>
+                  <option value="lineal">Lineal (Suave)</option>
+                  <option value="agresiva">Agresiva (Golpe seco)</option>
+                  <option value="logaritmica">Alta sensibilidad</option>
+                </select>
+              </div>
+              <label class="check-inline">
+                <input type="checkbox" id="checkInvertirReaccion" /> Invertir brillo
+              </label>
+              <label class="check-inline">
+                <input type="checkbox" id="checkFlashBlancoGolpe" /> Flash blanco en golpes
               </label>
             </div>
 
@@ -420,7 +461,7 @@
       <section id="pestana-efectos" class="panel-pestana">
         <div class="tarjeta">
           <div class="cabecera-seccion">
-            <h2>Motor de Efectos Internos (12 Efectos)</h2>
+            <h2>Motor de Efectos Internos (24 Efectos)</h2>
             <div class="controles-efecto-barra">
               <label class="color-efecto-tag">Primario <input type="color" id="colorEfectoPrimario" value="#ff0066" /></label>
               <label class="color-efecto-tag">Secundario <input type="color" id="colorEfectoSecundario" value="#0088ff" /></label>
@@ -479,6 +520,30 @@
             </button>
             <button class="tarjeta-efecto" data-efecto="intercalado_pingpong">
               <span class="icono-efecto">🏓</span><strong>Ping-Pong 1↔6</strong><small>Ida y vuelta con color propio</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="vaporwave">
+              <strong>Vaporwave / Synth</strong><small>Magenta, cian y violeta continuo</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="discoteca">
+              <strong>Discoteca Mix</strong><small>Saltos vibrantes con destello blanco</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="cascada_colores">
+              <strong>Cascada 6 Tiras</strong><small>Ola arcoiris recorriendo OUT 1-6</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="estrella_centelleo">
+              <strong>Centelleo / Estrellas</strong><small>Fondo suave con chispas por tira</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="matrix_verde">
+              <strong>Pulso Esmeralda</strong><small>Ondas verdes desfasadas por tira</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="rebotar_doble">
+              <strong>Rebote Simetrico</strong><small>1+6 -> 2+5 -> 3+4 en color propio</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="semaforo_suave">
+              <strong>Ciclo Calido / Frio</strong><small>Transicion lenta ambar a azul</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="vela_calida">
+              <strong>Luz de Vela / Relax</strong><small>Parpadeo organico calido suave</small>
             </button>
             <button class="tarjeta-efecto detener" data-efecto="ninguno">
               <span class="icono-efecto">⏹️</span><strong>Detener Efecto</strong><small>Volver a control manual</small>
@@ -620,7 +685,7 @@
     </footer>
   </div>
 
-  <script src="/js/motor_audio.js?v=9"></script>
-  <script src="/js/aplicacion.js?v=9"></script>
+  <script src="/js/motor_audio.js?v=10"></script>
+  <script src="/js/aplicacion.js?v=10"></script>
 </body>
 </html>

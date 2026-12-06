@@ -41,6 +41,30 @@ const PALETAS_MUSICALES = {
     [0, 60, 255, 0],
     [190, 0, 255, 0],
   ],
+  vaporwave: [
+    [255, 20, 145, 0],
+    [0, 235, 255, 0],
+    [150, 40, 255, 0],
+    [255, 110, 199, 20],
+  ],
+  navidad: [
+    [255, 0, 20, 0],
+    [0, 220, 50, 0],
+    [255, 175, 0, 40],
+    [255, 200, 140, 200],
+  ],
+  tropical: [
+    [255, 70, 50, 0],
+    [0, 225, 185, 0],
+    [160, 255, 0, 0],
+    [255, 210, 0, 0],
+  ],
+  monocromo_blanco: [
+    [0, 0, 0, 255],
+    [200, 225, 255, 180],
+    [255, 185, 100, 220],
+    [255, 255, 255, 255],
+  ],
 };
 
 function convertirHexARGBW(hex) {
@@ -84,6 +108,10 @@ class MotorAudioReactivo {
     this.cooldownCambioMs = 260;
     this.brilloMinimo = 0;
     this.agcActivo = false;
+    this.criterioDisparo = "golpe_beat";
+    this.curvaRespuesta = "dinamica";
+    this.invertirReaccion = false;
+    this.flashBlancoGolpe = false;
 
     // Estado interno DSP
     this._idAnimacion = null;
@@ -91,6 +119,9 @@ class MotorAudioReactivo {
     this._historialEnergia = new Array(28).fill(0);
     this._indiceHistorial = 0;
     this._ultimoGolpeMs = 0;
+    this._contadorGolpes = 0;
+    this._puertaAbiertaPrevia = false;
+    this._faseArcoiris = 0;
     this._envolvente = 0;
     this._pulsoGolpe = 0;
     this._puertaAbierta = false;
@@ -312,32 +343,58 @@ class MotorAudioReactivo {
         this._puertaAbierta = false;
       }
 
-      // Energía útil con curva de contraste (evita que canciones fuertes se queden pegadas al 100%)
+      // Energía útil con curva de contraste seleccionable
       const energiaLineal = this._puertaAbierta
         ? Math.min(1, Math.max(0, (nivelProcesado - this.puertaRuido) / Math.max(0.15, 1 - this.puertaRuido)))
         : 0;
-      const energiaContraste = Math.pow(energiaLineal, 2.0);
+      let energiaContraste = Math.pow(energiaLineal, 2.0);
+      if (this.curvaRespuesta === "lineal") energiaContraste = energiaLineal;
+      else if (this.curvaRespuesta === "agresiva") energiaContraste = Math.pow(energiaLineal, 3.0);
+      else if (this.curvaRespuesta === "logaritmica") energiaContraste = Math.sqrt(energiaLineal);
 
-      // 6. Detector de Golpe / Transiente (busca saltos reales por encima del promedio móvil)
+      // 6. Detector de Golpe / Transiente con criterios configurables
       const promedioReciente =
         this._historialEnergia.reduce((a, b) => a + b, 0) / this._historialEnergia.length;
       this._historialEnergia[this._indiceHistorial] = nivelProcesado;
       this._indiceHistorial = (this._indiceHistorial + 1) % this._historialEnergia.length;
 
       let esGolpe = false;
+      let dispararCambioColor = false;
       const pasoCooldown = marcaTiempo - this._ultimoGolpeMs >= this.cooldownCambioMs;
       const superaUmbral = nivelProcesado >= this.umbralDisparo;
       const saltoReal = nivelProcesado > promedioReciente * 1.12 || nivelProcesado > this.umbralDisparo + 0.18;
 
-      if (this._puertaAbierta && superaUmbral && saltoReal && pasoCooldown) {
+      if (this.criterioDisparo === "silencio_a_sonido") {
+        if (this._puertaAbierta && !this._puertaAbiertaPrevia && pasoCooldown) {
+          esGolpe = true;
+          dispararCambioColor = true;
+        }
+      } else if (this._puertaAbierta && superaUmbral && saltoReal && pasoCooldown) {
         esGolpe = true;
+        this._contadorGolpes += 1;
+        if (this.criterioDisparo === "cada_2_golpes") {
+          dispararCambioColor = this._contadorGolpes % 2 === 0;
+        } else if (this.criterioDisparo === "cada_4_golpes") {
+          dispararCambioColor = this._contadorGolpes % 4 === 0;
+        } else if (this.criterioDisparo === "cambio_energia") {
+          dispararCambioColor = nivelProcesado > Math.max(promedioReciente * 1.35, this.umbralDisparo + 0.15);
+        } else {
+          dispararCambioColor = true;
+        }
+      }
+
+      this._puertaAbiertaPrevia = this._puertaAbierta;
+
+      if (esGolpe) {
         this._ultimoGolpeMs = marcaTiempo;
         this._pulsoGolpe = 1.0;
-        const paleta = this._obtenerPaletaActual();
-        this._indiceColor = (this._indiceColor + 1) % paleta.length;
-        this._indiceSalidaBeat += 1;
-        this._tiraAleatoriaActual = Math.floor(Math.random() * 6);
-        this._estadoSwitchAplauso = !this._estadoSwitchAplauso;
+        if (dispararCambioColor) {
+          const paleta = this._obtenerPaletaActual();
+          this._indiceColor = (this._indiceColor + 1) % paleta.length;
+          this._indiceSalidaBeat += 1;
+          this._tiraAleatoriaActual = Math.floor(Math.random() * 6);
+          this._estadoSwitchAplauso = !this._estadoSwitchAplauso;
+        }
       } else {
         this._pulsoGolpe = Math.max(0, this._pulsoGolpe * this.velocidadCaida);
         if (this._pulsoGolpe < 0.02) this._pulsoGolpe = 0;
@@ -613,6 +670,68 @@ class MotorAudioReactivo {
       r = (colorActual[0] * mezcla + colorAlt[0] * (1 - mezcla)) * pulsoSuave;
       g = (colorActual[1] * mezcla + colorAlt[1] * (1 - mezcla)) * pulsoSuave;
       b = (colorActual[2] * mezcla + colorAlt[2] * (1 - mezcla)) * pulsoSuave;
+    } else if (this.modoReactivo === "fuego_musical") {
+      const llama = Math.min(1, 0.15 + env * 0.85 + (esGolpe ? 0.25 : 0));
+      const titileo = 0.82 + 0.18 * Math.sin(marcaTiempo * 0.021);
+      r = 255 * llama * titileo;
+      g = (45 + 105 * Math.pow(llama, 1.5)) * titileo;
+      b = 10 * llama;
+      w = esGolpe ? 180 * pulso : 25 * llama;
+    } else if (this.modoReactivo === "arcoiris_ritmo") {
+      this._faseArcoiris = (this._faseArcoiris + 0.004 + env * 0.032 + (esGolpe ? 0.14 : 0)) % 1;
+      const br = Math.max(0.12, Math.max(env, pulso));
+      const h = this._faseArcoiris * 6;
+      const x = br * (1 - Math.abs((h % 2) - 1));
+      let rf = 0, gf = 0, bf = 0;
+      if (h < 1) [rf, gf, bf] = [br, x, 0];
+      else if (h < 2) [rf, gf, bf] = [x, br, 0];
+      else if (h < 3) [rf, gf, bf] = [0, br, x];
+      else if (h < 4) [rf, gf, bf] = [0, x, br];
+      else if (h < 5) [rf, gf, bf] = [x, 0, br];
+      else [rf, gf, bf] = [br, 0, x];
+      r = rf * 255; g = gf * 255; b = bf * 255;
+    } else if (this.modoReactivo === "aurora_musical") {
+      const o1 = (Math.sin(marcaTiempo * 0.0018 + medios * 2.0) + 1) / 2;
+      const br = 0.12 + Math.max(env, agudos * 0.8) * 0.88;
+      r = 120 * (1 - o1) * br;
+      g = (80 + 175 * o1) * br;
+      b = (110 + 145 * (1 - o1)) * br;
+    } else if (this.modoReactivo === "tormenta_musical") {
+      if (pulso > 0.35) {
+        r = 220 * pulso; g = 235 * pulso; b = 255 * pulso; w = 255 * pulso;
+      } else {
+        r = 4; g = 12; b = 38 + env * 35; w = 0;
+      }
+    } else if (this.modoReactivo === "sidechain_inverso") {
+      const inv = Math.max(0.05, 1 - Math.max(pulso, env * 0.9));
+      r = colorActual[0] * inv; g = colorActual[1] * inv; b = colorActual[2] * inv; w = colorActual[3] * inv;
+    } else if (this.modoReactivo === "pulso_doble") {
+      const delta = marcaTiempo - this._ultimoGolpeMs;
+      if (delta < 75 || (delta >= 120 && delta < 195)) {
+        r = colorActual[0]; g = colorActual[1]; b = colorActual[2]; w = 140;
+      }
+    } else if (this.modoReactivo === "psicodelico") {
+      const f1 = (Math.sin(marcaTiempo * 0.008 + bajos * 4.0) + 1) / 2;
+      const f2 = (Math.cos(marcaTiempo * 0.011 + agudos * 4.0) + 1) / 2;
+      const br = Math.max(0.1, env);
+      r = (colorActual[0] * f1 + colorAlt[0] * (1 - f1)) * br;
+      g = (colorActual[1] * f2 + colorAlt[1] * (1 - f2)) * br;
+      b = (colorActual[2] * (1 - f1) + colorAlt[2] * f2) * br;
+    } else if (this.modoReactivo === "vela_ambiente") {
+      const baseV = 0.25 + env * 0.75;
+      const ondaV = 0.88 + 0.12 * Math.sin(marcaTiempo * 0.013) * Math.cos(marcaTiempo * 0.007);
+      r = 255 * baseV * ondaV; g = 115 * baseV * ondaV; b = 12 * baseV; w = 110 * baseV * ondaV;
+    }
+
+    if (this.invertirReaccion && !["sidechain_inverso", "aplauso_switch"].includes(this.modoReactivo)) {
+      r = Math.max(0, 255 - r);
+      g = Math.max(0, 255 - g);
+      b = Math.max(0, 255 - b);
+      w = Math.max(0, 120 - w);
+    }
+
+    if (this.flashBlancoGolpe && pulso > 0.55) {
+      w = Math.max(w, 255 * pulso);
     }
 
     if (this.brilloMinimo > 0 && this.modoReactivo !== "aplauso_switch") {

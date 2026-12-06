@@ -4,6 +4,7 @@ Permite sincronizar las luces DMX con Spotify, YouTube, Apple Music, VLC o cualq
 con 1 solo clic, sin compartir pantalla, sin micrófono y sin acople acústico.
 """
 
+import colorsys
 import math
 import random
 import threading
@@ -51,6 +52,30 @@ PALETAS_BACKEND = {
         (0, 60, 255, 0),
         (190, 0, 255, 0),
     ],
+    "vaporwave": [
+        (255, 20, 145, 0),
+        (0, 235, 255, 0),
+        (150, 40, 255, 0),
+        (255, 110, 199, 20),
+    ],
+    "navidad": [
+        (255, 0, 20, 0),
+        (0, 220, 50, 0),
+        (255, 175, 0, 40),
+        (255, 200, 140, 200),
+    ],
+    "tropical": [
+        (255, 70, 50, 0),
+        (0, 225, 185, 0),
+        (160, 255, 0, 0),
+        (255, 210, 0, 0),
+    ],
+    "monocromo_blanco": [
+        (0, 0, 0, 255),
+        (200, 225, 255, 180),
+        (255, 185, 100, 220),
+        (255, 255, 255, 255),
+    ],
 }
 
 
@@ -92,6 +117,10 @@ class CapturadorAudioSistema:
         self.cooldown_cambio_ms = 240
         self.brillo_minimo = 0
         self.agc_activo = True
+        self.criterio_disparo = "golpe_beat"
+        self.curva_respuesta = "dinamica"
+        self.invertir_reaccion = False
+        self.flash_blanco_golpe = False
 
         # Estado interno DSP
         self._candado = threading.Lock()
@@ -99,6 +128,9 @@ class CapturadorAudioSistema:
         self._historial_energia = [0.0] * 28
         self._indice_historial = 0
         self._ultimo_golpe_ms = 0.0
+        self._contador_golpes = 0
+        self._puerta_abierta_previa = False
+        self._fase_arcoiris = 0.0
         self._envolvente = 0.0
         self._pulso_golpe = 0.0
         self._puerta_abierta = False
@@ -196,6 +228,14 @@ class CapturadorAudioSistema:
                 self.brillo_minimo = max(0, min(100, int(params["brillo_minimo"])))
             if "agc_activo" in params:
                 self.agc_activo = bool(params["agc_activo"])
+            if "criterio_disparo" in params:
+                self.criterio_disparo = str(params["criterio_disparo"])
+            if "curva_respuesta" in params:
+                self.curva_respuesta = str(params["curva_respuesta"])
+            if "invertir_reaccion" in params:
+                self.invertir_reaccion = bool(params["invertir_reaccion"])
+            if "flash_blanco_golpe" in params:
+                self.flash_blanco_golpe = bool(params["flash_blanco_golpe"])
 
     def iniciar_calibracion(self, duracion_ms=2000):
         if not self.activo:
@@ -393,27 +433,53 @@ class CapturadorAudioSistema:
                 if self._puerta_abierta
                 else 0.0
             )
-            energia_contraste = energia_lineal ** 2.0
+            if self.curva_respuesta == "lineal":
+                energia_contraste = energia_lineal
+            elif self.curva_respuesta == "agresiva":
+                energia_contraste = energia_lineal ** 3.0
+            elif self.curva_respuesta == "logaritmica":
+                energia_contraste = math.sqrt(energia_lineal)
+            else:
+                energia_contraste = energia_lineal ** 2.0
 
-            # Detector de Golpe / Beat
+            # Detector de Golpe / Beat con criterios de cambio configurables
             promedio = sum(self._historial_energia) / len(self._historial_energia)
             self._historial_energia[self._indice_historial] = nivel
             self._indice_historial = (self._indice_historial + 1) % len(self._historial_energia)
 
             es_golpe = False
+            disparar_cambio_color = False
             paso_cooldown = (ahora_ms - self._ultimo_golpe_ms) >= self.cooldown_cambio_ms
             supera_umbral = nivel >= self.umbral_disparo
             salto_real = (nivel > promedio * 1.10) or (nivel > self.umbral_disparo + 0.18)
 
-            if self._puerta_abierta and supera_umbral and salto_real and paso_cooldown:
+            if self.criterio_disparo == "silencio_a_sonido":
+                if self._puerta_abierta and not self._puerta_abierta_previa and paso_cooldown:
+                    es_golpe = True
+                    disparar_cambio_color = True
+            elif self._puerta_abierta and supera_umbral and salto_real and paso_cooldown:
                 es_golpe = True
+                self._contador_golpes += 1
+                if self.criterio_disparo == "cada_2_golpes":
+                    disparar_cambio_color = (self._contador_golpes % 2) == 0
+                elif self.criterio_disparo == "cada_4_golpes":
+                    disparar_cambio_color = (self._contador_golpes % 4) == 0
+                elif self.criterio_disparo == "cambio_energia":
+                    disparar_cambio_color = nivel > max(promedio * 1.35, self.umbral_disparo + 0.15)
+                else:
+                    disparar_cambio_color = True
+
+            self._puerta_abierta_previa = self._puerta_abierta
+
+            if es_golpe:
                 self._ultimo_golpe_ms = ahora_ms
                 self._pulso_golpe = 1.0
-                paleta = self._obtener_paleta()
-                self._indice_color = (self._indice_color + 1) % len(paleta)
-                self._indice_salida_beat += 1
-                self._tira_aleatoria = random.randint(0, 5)
-                self._estado_switch = not self._estado_switch
+                if disparar_cambio_color:
+                    paleta = self._obtener_paleta()
+                    self._indice_color = (self._indice_color + 1) % len(paleta)
+                    self._indice_salida_beat += 1
+                    self._tira_aleatoria = random.randint(0, 5)
+                    self._estado_switch = not self._estado_switch
             else:
                 self._pulso_golpe = max(0.0, self._pulso_golpe * self.velocidad_caida)
                 if self._pulso_golpe < 0.02:
@@ -527,6 +593,52 @@ class CapturadorAudioSistema:
             r = (c_act[0] * mez + c_alt[0] * (1.0 - mez)) * ps
             g = (c_act[1] * mez + c_alt[1] * (1.0 - mez)) * ps
             b = (c_act[2] * mez + c_alt[2] * (1.0 - mez)) * ps
+        elif self.modo_reactivo == "fuego_musical":
+            llama = min(1.0, 0.15 + env * 0.85 + (0.25 if es_golpe else 0.0))
+            titileo = 0.82 + 0.18 * math.sin(ahora_ms * 0.021)
+            r = 255.0 * llama * titileo
+            g = (45.0 + 105.0 * (llama ** 1.5)) * titileo
+            b = 10.0 * llama
+            w = 180.0 * pulso if es_golpe else 25.0 * llama
+        elif self.modo_reactivo == "arcoiris_ritmo":
+            self._fase_arcoiris = (self._fase_arcoiris + 0.004 + env * 0.032 + (0.14 if es_golpe else 0.0)) % 1.0
+            rf, gf, bf = colorsys.hsv_to_rgb(self._fase_arcoiris, 1.0, max(0.12, max(env, pulso)))
+            r, g, b = rf * 255.0, gf * 255.0, bf * 255.0
+        elif self.modo_reactivo == "aurora_musical":
+            o1 = (math.sin(ahora_ms * 0.0018 + medios * 2.0) + 1.0) / 2.0
+            br = 0.12 + max(env, agudos * 0.8) * 0.88
+            r = 120.0 * (1.0 - o1) * br
+            g = (80.0 + 175.0 * o1) * br
+            b = (110.0 + 145.0 * (1.0 - o1)) * br
+        elif self.modo_reactivo == "tormenta_musical":
+            if pulso > 0.35:
+                r, g, b, w = 220.0 * pulso, 235.0 * pulso, 255.0 * pulso, 255.0 * pulso
+            else:
+                r, g, b, w = 4.0, 12.0, 38.0 + env * 35.0, 0.0
+        elif self.modo_reactivo == "sidechain_inverso":
+            inv = max(0.05, 1.0 - max(pulso, env * 0.9))
+            r, g, b, w = c_act[0] * inv, c_act[1] * inv, c_act[2] * inv, c_act[3] * inv
+        elif self.modo_reactivo == "pulso_doble":
+            delta = ahora_ms - self._ultimo_golpe_ms
+            if delta < 75 or (120 <= delta < 195):
+                r, g, b, w = c_act[0], c_act[1], c_act[2], 140.0
+        elif self.modo_reactivo == "psicodelico":
+            f1 = (math.sin(ahora_ms * 0.008 + bajos * 4.0) + 1.0) / 2.0
+            f2 = (math.cos(ahora_ms * 0.011 + agudos * 4.0) + 1.0) / 2.0
+            br = max(0.1, env)
+            r = (c_act[0] * f1 + c_alt[0] * (1.0 - f1)) * br
+            g = (c_act[1] * f2 + c_alt[1] * (1.0 - f2)) * br
+            b = (c_act[2] * (1.0 - f1) + c_alt[2] * f2) * br
+        elif self.modo_reactivo == "vela_ambiente":
+            base_v = 0.25 + env * 0.75
+            onda_v = 0.88 + 0.12 * math.sin(ahora_ms * 0.013) * math.cos(ahora_ms * 0.007)
+            r, g, b, w = 255.0 * base_v * onda_v, 115.0 * base_v * onda_v, 12.0 * base_v, 110.0 * base_v * onda_v
+
+        if self.invertir_reaccion and self.modo_reactivo not in ("sidechain_inverso", "aplauso_switch"):
+            r, g, b, w = max(0.0, 255.0 - r), max(0.0, 255.0 - g), max(0.0, 255.0 - b), max(0.0, 120.0 - w)
+
+        if self.flash_blanco_golpe and pulso > 0.55:
+            w = max(w, 255.0 * pulso)
 
         if self.brillo_minimo > 0 and self.modo_reactivo != "aplauso_switch":
             fp = self.brillo_minimo / 255.0

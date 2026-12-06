@@ -120,7 +120,11 @@ class AplicacionDMX {
       cajaColoresPersonalizados: document.getElementById("cajaColoresPersonalizados"),
       selectorDistribucionAudio: document.getElementById("selectorDistribucionAudio"),
       selectorFiltroFrecuencia: document.getElementById("selectorFiltroFrecuencia"),
+      selectorCriterioDisparo: document.getElementById("selectorCriterioDisparo"),
+      selectorCurvaRespuesta: document.getElementById("selectorCurvaRespuesta"),
       checkAgc: document.getElementById("checkAgc"),
+      checkInvertirReaccion: document.getElementById("checkInvertirReaccion"),
+      checkFlashBlancoGolpe: document.getElementById("checkFlashBlancoGolpe"),
       btnCalibrarRuido: document.getElementById("btnCalibrarRuido"),
       indicadorPuerta: document.getElementById("indicadorPuerta"),
       indicadorBeat: document.getElementById("indicadorBeat"),
@@ -627,8 +631,24 @@ class AplicacionDMX {
       this.motorAudio.filtroFrecuencia = e.target.value;
       this._sincronizarParamsAudioSistema();
     });
+    this.dom.selectorCriterioDisparo.addEventListener("change", (e) => {
+      this.motorAudio.criterioDisparo = e.target.value;
+      this._sincronizarParamsAudioSistema();
+    });
+    this.dom.selectorCurvaRespuesta.addEventListener("change", (e) => {
+      this.motorAudio.curvaRespuesta = e.target.value;
+      this._sincronizarParamsAudioSistema();
+    });
     this.dom.checkAgc.addEventListener("change", (e) => {
       this.motorAudio.agcActivo = e.target.checked;
+      this._sincronizarParamsAudioSistema();
+    });
+    this.dom.checkInvertirReaccion.addEventListener("change", (e) => {
+      this.motorAudio.invertirReaccion = e.target.checked;
+      this._sincronizarParamsAudioSistema();
+    });
+    this.dom.checkFlashBlancoGolpe.addEventListener("change", (e) => {
+      this.motorAudio.flashBlancoGolpe = e.target.checked;
       this._sincronizarParamsAudioSistema();
     });
     this.dom.btnCalibrarRuido.addEventListener("click", () => {
@@ -901,6 +921,10 @@ class AplicacionDMX {
       cooldown_cambio_ms: this.motorAudio.cooldownCambioMs,
       brillo_minimo: this.motorAudio.brilloMinimo,
       agc_activo: this.motorAudio.agcActivo,
+      criterio_disparo: this.motorAudio.criterioDisparo,
+      curva_respuesta: this.motorAudio.curvaRespuesta,
+      invertir_reaccion: this.motorAudio.invertirReaccion,
+      flash_blanco_golpe: this.motorAudio.flashBlancoGolpe,
     };
   }
 
