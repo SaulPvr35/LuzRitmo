@@ -152,10 +152,12 @@ class AplicacionDMX {
       checkInvertirReaccion: document.getElementById("checkInvertirReaccion"),
       checkFlashBlancoGolpe: document.getElementById("checkFlashBlancoGolpe"),
       btnAutoDj: document.getElementById("btnAutoDj"),
+      inputAutoDjCooldownSeg: document.getElementById("inputAutoDjCooldownSeg"),
       checkAutoMixAudio: document.getElementById("checkAutoMixAudio"),
       inputAutoMixAudioSeg: document.getElementById("inputAutoMixAudioSeg"),
       badgeBpmAudio: document.getElementById("badgeBpmAudio"),
       badgePerfilAutoDj: document.getElementById("badgePerfilAutoDj"),
+      badgeLockAutoDj: document.getElementById("badgeLockAutoDj"),
       detalleAutoDj: document.getElementById("detalleAutoDj"),
       btnCalibrarRuido: document.getElementById("btnCalibrarRuido"),
       indicadorPuerta: document.getElementById("indicadorPuerta"),
@@ -397,6 +399,7 @@ class AplicacionDMX {
         if (extra.autoDjActivo && this.dom.badgePerfilAutoDj) {
           this.dom.badgePerfilAutoDj.textContent = `Perfil: ${extra.autoDjPerfil || "Analizando..."}`;
           if (this.dom.detalleAutoDj) this.dom.detalleAutoDj.textContent = extra.autoDjDetalle || "";
+          this._actualizarBadgeLockAutoDj(extra.autoDjCandidato, extra.autoDjVotos, extra.autoDjBloqueoSeg);
           if (extra.autoDjEstado && extra.autoDjRevision) {
             this._sincronizarUiDesdeAutoDj(extra.autoDjEstado, extra.autoDjRevision);
           } else {
@@ -862,8 +865,9 @@ class AplicacionDMX {
         this.motorAudio.autoDjActivo = !this.motorAudio.autoDjActivo;
         const on = this.motorAudio.autoDjActivo;
         this.dom.btnAutoDj.classList.toggle("activo", on);
-        this.dom.btnAutoDj.textContent = on ? "Auto-DJ Inteligente: ON" : "Auto-DJ Inteligente: OFF";
+        this.dom.btnAutoDj.textContent = on ? "Auto-DJ Inteligente (14 Generos): ON" : "Auto-DJ Inteligente (14 Generos): OFF";
         if (this.dom.badgeAutoDjTiras) this.dom.badgeAutoDjTiras.classList.toggle("oculto", !on);
+        if (this.dom.badgeLockAutoDj) this.dom.badgeLockAutoDj.classList.toggle("oculto", !on);
         if (!on) {
           this._reglasAutoDjActivas = null;
           this._ultimoAutoDjRevision = 0;
@@ -873,10 +877,21 @@ class AplicacionDMX {
           this._renderizarMatriz6Tiras();
         } else {
           this.motorAudio._ultimoEvalAutoDjMs = 0;
+          this.motorAudio._ultimoCambioPerfilMs = 0;
+          this.motorAudio._cambioCancionPendiente = true;
           this._ultimoAutoDjRevision = 0;
           this.dom.badgePerfilAutoDj.textContent = "Perfil: Analizando...";
-          this.dom.detalleAutoDj.textContent = "Auto-DJ controlando modo, paleta, filtros, contraste, disparo y 6 tiras...";
+          if (this.dom.badgeLockAutoDj) this.dom.badgeLockAutoDj.textContent = "Escuchando...";
+          this.dom.detalleAutoDj.textContent = "Detectando genero (14 perfiles) y ajustando todos los controles y las 6 tiras...";
         }
+        this._sincronizarParamsAudioSistema();
+      });
+    }
+    if (this.dom.inputAutoDjCooldownSeg) {
+      this.dom.inputAutoDjCooldownSeg.addEventListener("change", (e) => {
+        const seg = Math.max(6, Math.min(60, Number(e.target.value) || 18));
+        e.target.value = seg;
+        this.motorAudio.autoDjCooldownSeg = seg;
         this._sincronizarParamsAudioSistema();
       });
     }
@@ -1155,6 +1170,18 @@ class AplicacionDMX {
     this._enviarWS({ accion: "salidas_activas", salidas: this.salidasActivas });
   }
 
+  _actualizarBadgeLockAutoDj(candidato, votos, bloqueoSeg) {
+    if (!this.dom.badgeLockAutoDj) return;
+    this.dom.badgeLockAutoDj.classList.remove("oculto");
+    if (candidato && votos > 0) {
+      this.dom.badgeLockAutoDj.textContent = `Confirmando: ${candidato} (${votos}/3)`;
+    } else if (bloqueoSeg > 0) {
+      this.dom.badgeLockAutoDj.textContent = `Estable (${bloqueoSeg}s)`;
+    } else {
+      this.dom.badgeLockAutoDj.textContent = "Listo para cambio";
+    }
+  }
+
   _sincronizarUiDesdeAutoDj(est, revision) {
     if (!est || revision === this._ultimoAutoDjRevision) return;
     this._ultimoAutoDjRevision = revision;
@@ -1182,6 +1209,14 @@ class AplicacionDMX {
     if (est.distribucion_salidas) {
       this.motorAudio.distribucionSalidas = est.distribucion_salidas;
       this.dom.selectorDistribucionAudio.value = est.distribucion_salidas;
+    }
+    if (typeof est.umbral_disparo === "number") {
+      const pct = Math.round(est.umbral_disparo * 100);
+      this.motorAudio.umbralDisparo = est.umbral_disparo;
+      const el = document.getElementById("sliderUmbralDisparo");
+      const txt = document.getElementById("valUmbralDisparo");
+      if (el) el.value = pct;
+      if (txt) txt.textContent = `${pct}%`;
     }
     if (typeof est.velocidad_caida === "number") {
       const pct = Math.round(est.velocidad_caida * 100);
@@ -1299,8 +1334,13 @@ class AplicacionDMX {
     if (this.dom.inputAutoMixAudioSeg) this.dom.inputAutoMixAudioSeg.value = 20;
     if (this.dom.btnAutoDj) {
       this.dom.btnAutoDj.classList.remove("activo");
-      this.dom.btnAutoDj.textContent = "Auto-DJ Inteligente: OFF";
+      this.dom.btnAutoDj.textContent = "Auto-DJ Inteligente (14 Generos): OFF";
     }
+    if (this.dom.inputAutoDjCooldownSeg) {
+      this.dom.inputAutoDjCooldownSeg.value = 18;
+      this.motorAudio.autoDjCooldownSeg = 18;
+    }
+    if (this.dom.badgeLockAutoDj) this.dom.badgeLockAutoDj.classList.add("oculto");
     if (this.dom.badgePerfilAutoDj) this.dom.badgePerfilAutoDj.textContent = "Perfil: Manual";
     if (this.dom.detalleAutoDj) this.dom.detalleAutoDj.textContent = "Valores default de fabrica restaurados";
     if (this.dom.badgeAutoDjTiras) this.dom.badgeAutoDjTiras.classList.add("oculto");
@@ -1437,8 +1477,12 @@ class AplicacionDMX {
       if (this.dom.btnAutoDj) {
         this.dom.btnAutoDj.classList.toggle("activo", this.motorAudio.autoDjActivo);
         this.dom.btnAutoDj.textContent = this.motorAudio.autoDjActivo
-          ? "Auto-DJ Inteligente: ON"
-          : "Auto-DJ Inteligente: OFF";
+          ? "Auto-DJ Inteligente (14 Generos): ON"
+          : "Auto-DJ Inteligente (14 Generos): OFF";
+      }
+      if (this.dom.badgeLockAutoDj) {
+        this.dom.badgeLockAutoDj.classList.toggle("oculto", !this.motorAudio.autoDjActivo);
+        if (this.motorAudio.autoDjActivo) this.dom.badgeLockAutoDj.textContent = "Escuchando...";
       }
       const syncSlider = (idIn, idTxt, val, txt) => {
         const el = document.getElementById(idIn);
@@ -1561,6 +1605,7 @@ class AplicacionDMX {
       invertir_reaccion: this.motorAudio.invertirReaccion,
       flash_blanco_golpe: this.motorAudio.flashBlancoGolpe,
       auto_dj_activo: this.motorAudio.autoDjActivo,
+      auto_dj_cooldown_seg: this.motorAudio.autoDjCooldownSeg,
       auto_mix_audio_activo: this.motorAudio.autoMixAudioActivo,
       auto_mix_audio_seg: this.motorAudio.autoMixAudioSeg,
     };
@@ -1588,6 +1633,7 @@ class AplicacionDMX {
     if (t.auto_dj_activo && this.dom.badgePerfilAutoDj) {
       this.dom.badgePerfilAutoDj.textContent = `Perfil: ${t.auto_dj_perfil || "Analizando..."}`;
       if (this.dom.detalleAutoDj) this.dom.detalleAutoDj.textContent = t.auto_dj_detalle || "";
+      this._actualizarBadgeLockAutoDj(t.auto_dj_candidato, t.auto_dj_votos, t.auto_dj_bloqueo_seg);
       if (t.auto_dj_estado && t.auto_dj_revision) {
         this._sincronizarUiDesdeAutoDj(t.auto_dj_estado, t.auto_dj_revision);
       } else {
