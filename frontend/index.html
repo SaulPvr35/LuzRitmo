@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LuzRitmo — Control DMX512 y Música</title>
-  <link rel="stylesheet" href="/css/estilos.css?v=13" />
+  <link rel="stylesheet" href="/css/estilos.css?v=16" />
 </head>
 <body>
   <div class="contenedor-app">
@@ -354,6 +354,7 @@
               <h2>2. Analizador, Filtro Anti-Ruido y Modos</h2>
               <div class="badges-audio-top">
                 <span class="badge-puerta" id="indicadorPuerta">SILENCIO</span>
+                <span class="badge-puerta" id="indicadorVoz">VOZ</span>
                 <div class="indicador-beat" id="indicadorBeat">GOLPE</div>
               </div>
             </div>
@@ -394,13 +395,14 @@
               <div class="autodj-estado" id="estadoAutoDj">
                 <span class="pill-metrica" id="badgeBpmAudio">120 BPM</span>
                 <span class="pill-metrica" id="badgePerfilAutoDj">Perfil: Manual</span>
+                <span class="pill-metrica oculto" id="badgeRepartoAutoDj">6 Instrumental</span>
                 <span class="pill-metrica oculto" id="badgeLockAutoDj">Estable</span>
-                <span class="ayuda-mini" id="detalleAutoDj">Activa Auto-DJ para detectar 14 generos y optimizar todos los controles y las 6 tiras</span>
+                <span class="ayuda-mini" id="detalleAutoDj">Activa Auto-DJ para detectar 14 generos, voces y repartir las tiras automaticamente</span>
               </div>
             </div>
 
             <!-- Medidores de Bandas y Medidas Espectrales -->
-            <div class="medidores-bandas medidores-5">
+            <div class="medidores-bandas medidores-6">
               <div class="medidor">
                 <span>BAJOS (R)</span>
                 <div class="barra-fondo"><div id="barraBajos" class="barra-relleno rojo"></div></div>
@@ -412,6 +414,10 @@
               <div class="medidor">
                 <span>AGUDOS (B)</span>
                 <div class="barra-fondo"><div id="barraAgudos" class="barra-relleno azul"></div></div>
+              </div>
+              <div class="medidor">
+                <span>VOZ / CANTO</span>
+                <div class="barra-fondo"><div id="barraVoz" class="barra-relleno rosa"></div></div>
               </div>
               <div class="medidor">
                 <span>ATAQUE (FLUJO)</span>
@@ -605,7 +611,8 @@
               <option value="sub_bajos">Sub-Bajos (28-85Hz)</option>
               <option value="bajos">Bajos / Bombo</option>
               <option value="medios_bajos">Medios-Bajos</option>
-              <option value="medios">Medios / Voces</option>
+              <option value="medios">Medios / Instrumentos</option>
+              <option value="voz">Voz / Cantante (320-3200Hz)</option>
               <option value="agudos">Agudos / Platillos</option>
               <option value="todo">Todo el Espectro</option>
             </select>
@@ -998,7 +1005,7 @@
 
   <div id="toastLuzRitmo" class="toast-notificacion oculto" role="status" aria-live="polite"></div>
 
-  <script src="/js/motor_audio.js?v=15"></script>
-  <script src="/js/aplicacion.js?v=15"></script>
+  <script src="/js/motor_audio.js?v=16"></script>
+  <script src="/js/aplicacion.js?v=16"></script>
 </body>
 </html>

@@ -1222,8 +1222,19 @@ input[type="range"] { accent-color: var(--primario); cursor: pointer; }
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
+.medidores-6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
 .barra-relleno.ambar { background-color: #f59e0b; }
 .barra-relleno.cian { background-color: #00d4ff; }
+.barra-relleno.rosa { background-color: #f472b6; }
+
+#indicadorVoz.activa-voz {
+  background-color: #db2777;
+  border-color: #f472b6;
+  color: #ffffff;
+}
 
 /* === PANEL MIX AUTOMATICO Y COMBINADOR DE EFECTOS === */
 .panel-mix-combinador {
@@ -1563,7 +1574,7 @@ input[type="range"] { accent-color: var(--primario); cursor: pointer; }
 
 @media (max-width: 900px) {
   .grid-simulador-tiras { grid-template-columns: 1fr; }
-  .medidores-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .medidores-5, .medidores-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .grid-defaults { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

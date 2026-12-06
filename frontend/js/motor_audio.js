@@ -159,12 +159,18 @@ class MotorAudioReactivo {
     this.autoDjCandidato = "";
     this.autoDjVotos = 0;
     this.autoDjBloqueoSeg = 0;
+    this.autoDjReparto = "";
     this.autoDjDetalle = "";
     this._autoDjPaso = 0;
     this.autoDjRevision = 0;
     this.reglasAutoDj = null;
     this.salidasDisponibles = [1, 2, 3, 4, 5, 6];
     this._salidasAutoDjPrevias = "1,2,3,4,5,6";
+    this._vozAutoDjPrevia = false;
+    this._nivelVoz = 0;
+    this._vozActiva = false;
+    this._inicioVozMs = 0;
+    this._finVozMs = 0;
     this._bandas6Previas = [0, 0, 0, 0, 0, 0];
     this._picoPorTira = [0.35, 0.35, 0.35, 0.35, 0.35, 0.35];
     this._ventanaDj = { sub: [], bajos: [], medios: [], agudos: [], centroide: [], energia: [], flujo: [], planitud: [] };
@@ -475,7 +481,41 @@ class MotorAudioReactivo {
       this._centroideSuavizado = this._centroideSuavizado * 0.72 + centroideCrudo * 0.28;
       const saltoCentroide = Math.abs(this._centroideSuavizado - this._centroidePrevio);
 
-      const presenciaVocal = Math.min(1, b4 * factorGanancia);
+      // Detección de Voz / Cantante (formantes 320-3200Hz + tonalidad armónica + continuidad)
+      const eVozCore = this._promedioRango(datosFrecuencia, 12, 58) / 255;
+      const eVozPres = this._promedioRango(datosFrecuencia, 28, 72) / 255;
+      let sumaV = 0;
+      let sumaLogV = 0;
+      for (let i = 12; i <= 62; i++) {
+        const mv = datosFrecuencia[i] / 255;
+        sumaV += mv;
+        sumaLogV += Math.log(mv + 1e-4);
+      }
+      const mAritV = sumaV / 51 + 1e-4;
+      const mGeomV = Math.exp(sumaLogV / 51);
+      const tonalidadVocal = Math.max(0, Math.min(1, 1 - mGeomV / mAritV));
+      const vozFrame = Math.min(1, (eVozCore * 0.65 + eVozPres * 0.35) * factorGanancia * (0.55 + 0.65 * tonalidadVocal));
+      this._nivelVoz = this._nivelVoz * 0.80 + vozFrame * 0.20;
+
+      if (this._puertaAbierta && this._nivelVoz >= 0.33 && eVozCore >= 0.16) {
+        this._finVozMs = 0;
+        if (!this._vozActiva) {
+          if (this._inicioVozMs === 0) this._inicioVozMs = marcaTiempo;
+          else if (marcaTiempo - this._inicioVozMs >= 420) this._vozActiva = true;
+        }
+      } else {
+        this._inicioVozMs = 0;
+        if (this._vozActiva) {
+          if (!this._puertaAbierta || this._nivelVoz < 0.21) {
+            if (this._finVozMs === 0) this._finVozMs = marcaTiempo;
+            else if (marcaTiempo - this._finVozMs >= 1400) this._vozActiva = false;
+          } else {
+            this._finVozMs = 0;
+          }
+        }
+      }
+
+      const presenciaVocal = this._nivelVoz;
       const brilloAgudo = Math.min(1, (b5 * 0.45 + b6 * 0.55) * factorGanancia);
 
       const promedioLargo =
@@ -633,10 +673,13 @@ class MotorAudioReactivo {
           {
             flujo: this._puertaAbierta ? flujo : 0,
             centroide: this._centroideSuavizado,
+            presenciaVocal: this._puertaAbierta ? this._nivelVoz : 0,
+            vozActiva: Boolean(this._vozActiva && this._puertaAbierta),
             bpmEstimado: Math.round(this._bpmEstimado),
             esDrop,
             autoDjActivo: this.autoDjActivo,
             autoDjPerfil: this.autoDjPerfil,
+            autoDjReparto: this.autoDjReparto,
             autoDjCandidato: this.autoDjCandidato,
             autoDjVotos: this.autoDjVotos,
             autoDjBloqueoSeg: this.autoDjBloqueoSeg,
@@ -683,6 +726,7 @@ class MotorAudioReactivo {
             bajos: bajosEsc,
             medios_bajos: Math.min(1, b3 * factorGanancia),
             medios: mediosEsc,
+            voz: this._nivelVoz,
             agudos: agudosEsc,
             todo: Math.max(nivelProcesado, mediosEsc * 0.85, agudosEsc * 0.78),
             flujo,
@@ -720,9 +764,87 @@ class MotorAudioReactivo {
     this.ctxCanvas.fillRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
-  _construirReglasAutoDj(perfil, salidasDisp = null) {
+  _construirReglasAutoDj(perfil, salidasDisp = null, conVoz = false) {
     const coloresEq = ["#ff0044", "#ff6a00", "#ffdd00", "#00e676", "#00ccff", "#7b2cff"];
     const disp = (salidasDisp && salidasDisp.length ? salidasDisp : this.salidasDisponibles) || [1];
+    const nDisp = disp.length;
+
+    if (conVoz && nDisp >= 2) {
+      const temasVoz = {
+        "Dubstep / Bass Heavy": ["#00ff88", "#ff00aa", "#ffffff", 150, "cambia_al_encender"],
+        "House / Deep House": ["#ff0066", "#00e5ff", "#ffd6a0", 130, "timbre_brillo"],
+        "Techno / Hardstyle": ["#ff0033", "#0088ff", "#ffffff", 170, "cambia_golpe"],
+        "Drum & Bass / Jungle": ["#9900ff", "#00ff88", "#ffe0b0", 140, "aleatorio_al_encender"],
+        "Synthwave / Retrowave": ["#ff1493", "#00e5ff", "#ffbbdd", 110, "timbre_brillo"],
+        "Metal / Hard Rock": ["#ff1100", "#ff7700", "#ffffff", 180, "cambia_golpe"],
+        "Rock Alternativo / Indie": ["#ff2233", "#ffaa00", "#ffe4b5", 130, "cambia_al_encender"],
+        "Reggaeton / Urbano": ["#ff0055", "#00e676", "#ffd966", 120, "cambia_al_encender"],
+        "Hip-Hop / Trap": ["#aa00ff", "#00ccff", "#ffe5b4", 130, "cambia_al_encender"],
+        "Latina / Salsa / Cumbia": ["#ff3300", "#ffdd00", "#fff0cc", 110, "arcoiris_banda"],
+        "Jazz / Funk / Soul": ["#ff7700", "#00ccaa", "#ffcf88", 140, "calido_frio"],
+        "Acustica / Balada": ["#ff8833", "#44aaff", "#ffddaa", 160, "calido_frio"],
+        "Chill / Lo-Fi / Ambient": ["#0077ff", "#8844ff", "#cceeff", 120, "calido_frio"],
+      };
+      const [cBajos, cMusica, cVoz, wVoz, modoColMusica] = temasVoz[perfil] || ["#ff0055", "#00ccff", "#ffe6c0", 130, "cambia_al_encender"];
+      let asignacion = {};
+      let nB = 0, nV = 0, nM = 0;
+      if (nDisp === 2) {
+        asignacion = { 0: "bajos", 1: "voz" }; nB = 1; nV = 1; nM = 0;
+      } else if (nDisp === 3) {
+        asignacion = { 0: "bajos", 1: "voz", 2: "musica" }; nB = 1; nV = 1; nM = 1;
+      } else if (nDisp === 4) {
+        if (["Acustica / Balada", "Jazz / Funk / Soul"].includes(perfil)) {
+          asignacion = { 0: "bajos", 1: "voz", 2: "voz", 3: "musica" }; nB = 1; nV = 2; nM = 1;
+        } else {
+          asignacion = { 0: "bajos", 1: "voz", 2: "musica", 3: "bajos" }; nB = 2; nV = 1; nM = 1;
+        }
+      } else if (nDisp === 5) {
+        asignacion = { 0: "bajos", 1: "musica", 2: "voz", 3: "musica", 4: "bajos" }; nB = 2; nV = 1; nM = 2;
+      } else {
+        asignacion = { 0: "bajos", 1: "musica", 2: "voz", 3: "voz", 4: "musica", 5: "bajos" }; nB = 2; nV = 2; nM = 2;
+      }
+
+      this.autoDjReparto = `${nB} Bajos · ${nV} Voz · ${nM} Musica`;
+      const resultado = [];
+      let posAct = 0;
+      for (let idx = 0; idx < 6; idx++) {
+        const numS = idx + 1;
+        if (disp.includes(numS)) {
+          const rol = asignacion[posAct];
+          posAct += 1;
+          if (rol === "voz") {
+            resultado.push({
+              salida: numS, activa: true, grupo: "B", color: cVoz, blanco: wVoz,
+              modo_color: ["Acustica / Balada", "Chill / Lo-Fi / Ambient", "Jazz / Funk / Soul"].includes(perfil) ? "calido_frio" : "timbre_brillo",
+              banda: "voz", reaccion: "apagado_enciende", min_brillo: 14, max_brillo: 100, ganancia: 1.25,
+            });
+          } else if (rol === "bajos") {
+            resultado.push({
+              salida: numS, activa: true, grupo: "A", color: cBajos,
+              blanco: ["Dubstep / Bass Heavy", "Techno / Hardstyle", "Metal / Hard Rock"].includes(perfil) ? 30 : 0,
+              modo_color: "cambia_al_encender", banda: "bajos",
+              reaccion: ["House / Deep House", "Techno / Hardstyle"].includes(perfil) ? "pulso_golpe" : "apagado_enciende",
+              min_brillo: 6, max_brillo: 100, ganancia: 1.15,
+            });
+          } else {
+            resultado.push({
+              salida: numS, activa: true, grupo: "C", color: cMusica, blanco: 0,
+              modo_color: modoColMusica, banda: posAct > Math.floor(nDisp / 2) ? "agudos" : "medios_bajos",
+              reaccion: "apagado_enciende", min_brillo: 10, max_brillo: 95, ganancia: 1.18,
+            });
+          }
+        } else {
+          resultado.push({
+            salida: numS, activa: false, grupo: idx < 2 ? "A" : idx < 4 ? "B" : "C",
+            color: coloresEq[idx], blanco: 0, modo_color: "color_fijo", banda: "bajos",
+            reaccion: "apagado_enciende", min_brillo: 0, max_brillo: 100, ganancia: 1.0,
+          });
+        }
+      }
+      return resultado;
+    }
+
+    this.autoDjReparto = `${nDisp} Instrumental / Ritmo`;
 
     const rolesPorPerfil = {
       "Dubstep / Bass Heavy": [
@@ -943,9 +1065,10 @@ class MotorAudioReactivo {
     this.autoDjCandidato = "";
     this.autoDjVotos = 0;
     this._salidasAutoDjPrevias = this.salidasDisponibles.join(",");
-    this.reglasAutoDj = this._construirReglasAutoDj(perfil, this.salidasDisponibles);
+    this._vozAutoDjPrevia = Boolean(this._vozActiva);
+    this.reglasAutoDj = this._construirReglasAutoDj(perfil, this.salidasDisponibles, this._vozActiva);
     this.autoDjRevision += 1;
-    this.autoDjDetalle = `${this.modoReactivo} | ${this.paletaActiva} | ${this.filtroFrecuencia} | ${this.salidasDisponibles.length} tiras | ${Math.round(bpm)} BPM`;
+    this.autoDjDetalle = `${this.modoReactivo} | ${this.paletaActiva} | ${this.autoDjReparto} | ${Math.round(bpm)} BPM`;
   }
 
   _evaluarAutoDj(ahoraMs, subB, bajos, medios, agudos, centroide, nivel, flujo, planitud, puertaAbierta, esDrop) {
@@ -970,10 +1093,13 @@ class MotorAudioReactivo {
     }
 
     const claveSalidas = this.salidasDisponibles.join(",");
-    if (this.autoDjPerfil !== "Manual" && claveSalidas !== this._salidasAutoDjPrevias) {
+    const vozAhora = Boolean(this._vozActiva);
+    if (this.autoDjPerfil !== "Manual" && (claveSalidas !== this._salidasAutoDjPrevias || vozAhora !== this._vozAutoDjPrevia)) {
       this._salidasAutoDjPrevias = claveSalidas;
-      this.reglasAutoDj = this._construirReglasAutoDj(this.autoDjPerfil, this.salidasDisponibles);
+      this._vozAutoDjPrevia = vozAhora;
+      this.reglasAutoDj = this._construirReglasAutoDj(this.autoDjPerfil, this.salidasDisponibles, vozAhora);
       this.autoDjRevision += 1;
+      this.autoDjDetalle = `${this.modoReactivo} | ${this.paletaActiva} | ${this.autoDjReparto} | ${Math.round(this._bpmEstimado)} BPM`;
     }
 
     if (this._ultimoCambioPerfilMs > 0 && !this._cambioCancionPendiente) {

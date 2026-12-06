@@ -157,10 +157,12 @@ class AplicacionDMX {
       inputAutoMixAudioSeg: document.getElementById("inputAutoMixAudioSeg"),
       badgeBpmAudio: document.getElementById("badgeBpmAudio"),
       badgePerfilAutoDj: document.getElementById("badgePerfilAutoDj"),
+      badgeRepartoAutoDj: document.getElementById("badgeRepartoAutoDj"),
       badgeLockAutoDj: document.getElementById("badgeLockAutoDj"),
       detalleAutoDj: document.getElementById("detalleAutoDj"),
       btnCalibrarRuido: document.getElementById("btnCalibrarRuido"),
       indicadorPuerta: document.getElementById("indicadorPuerta"),
+      indicadorVoz: document.getElementById("indicadorVoz"),
       indicadorBeat: document.getElementById("indicadorBeat"),
       gridMatriz6Tiras: document.getElementById("gridMatriz6Tiras"),
       btnUsarMatrizTiras: document.getElementById("btnUsarMatrizTiras"),
@@ -168,6 +170,7 @@ class AplicacionDMX {
       barraBajos: document.getElementById("barraBajos"),
       barraMedios: document.getElementById("barraMedios"),
       barraAgudos: document.getElementById("barraAgudos"),
+      barraVoz: document.getElementById("barraVoz"),
       barraFlujo: document.getElementById("barraFlujo"),
       barraCentroide: document.getElementById("barraCentroide"),
       chipsSalidasAudio: document.getElementById("chipsSalidasAudio"),
@@ -391,6 +394,10 @@ class AplicacionDMX {
         this.dom.barraBajos.style.width = `${Math.round(bajos * 100)}%`;
         this.dom.barraMedios.style.width = `${Math.round(medios * 100)}%`;
         this.dom.barraAgudos.style.width = `${Math.round(agudos * 100)}%`;
+        if (this.dom.barraVoz) this.dom.barraVoz.style.width = `${Math.round((extra.presenciaVocal || 0) * 100)}%`;
+        if (this.dom.indicadorVoz) {
+          this.dom.indicadorVoz.classList.toggle("activa-voz", Boolean(extra.vozActiva));
+        }
         if (this.dom.barraFlujo) this.dom.barraFlujo.style.width = `${Math.round((extra.flujo || 0) * 100)}%`;
         if (this.dom.barraCentroide) this.dom.barraCentroide.style.width = `${Math.round((extra.centroide || 0) * 100)}%`;
         if (this.dom.badgeBpmAudio && extra.bpmEstimado) {
@@ -398,6 +405,10 @@ class AplicacionDMX {
         }
         if (extra.autoDjActivo && this.dom.badgePerfilAutoDj) {
           this.dom.badgePerfilAutoDj.textContent = `Perfil: ${extra.autoDjPerfil || "Analizando..."}`;
+          if (this.dom.badgeRepartoAutoDj && extra.autoDjReparto) {
+            this.dom.badgeRepartoAutoDj.classList.remove("oculto");
+            this.dom.badgeRepartoAutoDj.textContent = extra.autoDjReparto;
+          }
           if (this.dom.detalleAutoDj) this.dom.detalleAutoDj.textContent = extra.autoDjDetalle || "";
           this._actualizarBadgeLockAutoDj(extra.autoDjCandidato, extra.autoDjVotos, extra.autoDjBloqueoSeg);
           if (extra.autoDjEstado && extra.autoDjRevision) {
@@ -868,6 +879,7 @@ class AplicacionDMX {
         this.dom.btnAutoDj.textContent = on ? "Auto-DJ Inteligente (14 Generos): ON" : "Auto-DJ Inteligente (14 Generos): OFF";
         if (this.dom.badgeAutoDjTiras) this.dom.badgeAutoDjTiras.classList.toggle("oculto", !on);
         if (this.dom.badgeLockAutoDj) this.dom.badgeLockAutoDj.classList.toggle("oculto", !on);
+        if (this.dom.badgeRepartoAutoDj) this.dom.badgeRepartoAutoDj.classList.toggle("oculto", !on);
         if (!on) {
           this._reglasAutoDjActivas = null;
           this._ultimoAutoDjRevision = 0;
@@ -1342,6 +1354,7 @@ class AplicacionDMX {
       this.motorAudio.autoDjCooldownSeg = 18;
     }
     if (this.dom.badgeLockAutoDj) this.dom.badgeLockAutoDj.classList.add("oculto");
+    if (this.dom.badgeRepartoAutoDj) this.dom.badgeRepartoAutoDj.classList.add("oculto");
     if (this.dom.badgePerfilAutoDj) this.dom.badgePerfilAutoDj.textContent = "Perfil: Manual";
     if (this.dom.detalleAutoDj) this.dom.detalleAutoDj.textContent = "Valores default de fabrica restaurados";
     if (this.dom.badgeAutoDjTiras) this.dom.badgeAutoDjTiras.classList.add("oculto");
@@ -1640,6 +1653,10 @@ class AplicacionDMX {
     this.dom.barraBajos.style.width = `${Math.round((t.bajos || 0) * 100)}%`;
     this.dom.barraMedios.style.width = `${Math.round((t.medios || 0) * 100)}%`;
     this.dom.barraAgudos.style.width = `${Math.round((t.agudos || 0) * 100)}%`;
+    if (this.dom.barraVoz) this.dom.barraVoz.style.width = `${Math.round((t.presencia_vocal || 0) * 100)}%`;
+    if (this.dom.indicadorVoz) {
+      this.dom.indicadorVoz.classList.toggle("activa-voz", Boolean(t.voz_activa));
+    }
     if (this.dom.barraFlujo) this.dom.barraFlujo.style.width = `${Math.round((t.flujo_espectral || 0) * 100)}%`;
     if (this.dom.barraCentroide) this.dom.barraCentroide.style.width = `${Math.round((t.centroide_espectral || 0) * 100)}%`;
     if (this.dom.badgeBpmAudio && t.bpm_estimado) {
@@ -1647,6 +1664,10 @@ class AplicacionDMX {
     }
     if (t.auto_dj_activo && this.dom.badgePerfilAutoDj) {
       this.dom.badgePerfilAutoDj.textContent = `Perfil: ${t.auto_dj_perfil || "Analizando..."}`;
+      if (this.dom.badgeRepartoAutoDj && t.auto_dj_reparto) {
+        this.dom.badgeRepartoAutoDj.classList.remove("oculto");
+        this.dom.badgeRepartoAutoDj.textContent = t.auto_dj_reparto;
+      }
       if (this.dom.detalleAutoDj) this.dom.detalleAutoDj.textContent = t.auto_dj_detalle || "";
       this._actualizarBadgeLockAutoDj(t.auto_dj_candidato, t.auto_dj_votos, t.auto_dj_bloqueo_seg);
       if (t.auto_dj_estado && t.auto_dj_revision) {
@@ -2269,7 +2290,8 @@ class AplicacionDMX {
               <option value="sub_bajos" ${r.banda === "sub_bajos" ? "selected" : ""}>Sub-Bajos</option>
               <option value="bajos" ${r.banda === "bajos" ? "selected" : ""}>Bajos / Bombo</option>
               <option value="medios_bajos" ${r.banda === "medios_bajos" ? "selected" : ""}>Medios-Bajos</option>
-              <option value="medios" ${r.banda === "medios" ? "selected" : ""}>Medios / Voces</option>
+              <option value="medios" ${r.banda === "medios" ? "selected" : ""}>Medios / Instrumentos</option>
+              <option value="voz" ${r.banda === "voz" ? "selected" : ""}>Voz / Cantante</option>
               <option value="agudos" ${r.banda === "agudos" ? "selected" : ""}>Agudos / Brillo</option>
               <option value="todo" ${r.banda === "todo" ? "selected" : ""}>Todo el Audio</option>
             </select>

@@ -151,11 +151,17 @@ class CapturadorAudioSistema:
         self._autodj_candidato = ""
         self._autodj_votos = 0
         self._autodj_bloqueo_seg = 0
+        self._autodj_reparto = ""
         self._autodj_detalle = ""
         self._autodj_paso = 0
         self._autodj_revision = 0
         self._reglas_auto_dj = None
         self._salidas_autodj_previas = None
+        self._voz_autodj_previa = False
+        self._nivel_voz = 0.0
+        self._voz_activa = False
+        self._inicio_voz_ms = 0.0
+        self._fin_voz_ms = 0.0
         self._bandas6_previas = [0.0] * 6
         self._pico_por_tira = [0.35] * 6
         self._ventana_autodj_sub = []
@@ -548,7 +554,45 @@ class CapturadorAudioSistema:
             self._centroide_suavizado = self._centroide_suavizado * 0.72 + centroide_norm * 0.28
             salto_centroide = abs(self._centroide_suavizado - self._centroide_previo)
 
-            presencia_vocal = min(1.0, b4 * factor_ganancia)
+            # Detección de Voz / Cantante (formantes 320-3200 Hz + tonalidad armónica + continuidad temporal)
+            e_voz_core = self._energia_rango_hz(espectro, frecuencias, 320, 2600)
+            e_voz_pres = self._energia_rango_hz(espectro, frecuencias, 1000, 3400)
+            mascara_v = (frecuencias >= 320) & (frecuencias <= 3000)
+            espec_v = espectro[mascara_v]
+            if len(espec_v) > 2 and float(np.sum(espec_v)) > 1e-5:
+                m_arit_v = float(np.mean(espec_v)) + 1e-6
+                m_geom_v = float(np.exp(np.mean(np.log(espec_v + 1e-6))))
+                tonalidad_vocal = max(0.0, min(1.0, 1.0 - (m_geom_v / m_arit_v)))
+            else:
+                tonalidad_vocal = 0.0
+            voz_frame = min(
+                1.0,
+                (e_voz_core * 0.65 + e_voz_pres * 0.35)
+                * factor_ganancia
+                * (0.55 + 0.65 * tonalidad_vocal),
+            )
+            self._nivel_voz = self._nivel_voz * 0.80 + voz_frame * 0.20
+
+            # Histéresis temporal para distinguir canto sostenido de golpes breves de tarola
+            if self._puerta_abierta and self._nivel_voz >= 0.33 and e_voz_core >= 0.16:
+                self._fin_voz_ms = 0.0
+                if not self._voz_activa:
+                    if self._inicio_voz_ms == 0.0:
+                        self._inicio_voz_ms = ahora_ms
+                    elif (ahora_ms - self._inicio_voz_ms) >= 420.0:
+                        self._voz_activa = True
+            else:
+                self._inicio_voz_ms = 0.0
+                if self._voz_activa:
+                    if not self._puerta_abierta or self._nivel_voz < 0.21:
+                        if self._fin_voz_ms == 0.0:
+                            self._fin_voz_ms = ahora_ms
+                        elif (ahora_ms - self._fin_voz_ms) >= 1400.0:
+                            self._voz_activa = False
+                    else:
+                        self._fin_voz_ms = 0.0
+
+            presencia_vocal = self._nivel_voz
             brillo_agudo = min(1.0, (b5 * 0.45 + b6 * 0.55) * factor_ganancia)
 
             # Detección de Drop / Explosión musical
@@ -684,6 +728,7 @@ class CapturadorAudioSistema:
                 "bajos": bajos_esc,
                 "medios_bajos": b3 * factor_ganancia,
                 "medios": medios_esc,
+                "voz": self._nivel_voz,
                 "agudos": agudos_esc,
                 "todo": max(nivel, medios_esc * 0.85, agudos_esc * 0.78),
                 "flujo": flujo,
@@ -704,12 +749,14 @@ class CapturadorAudioSistema:
                 "nivel": nivel,
                 "flujo_espectral": flujo if self._puerta_abierta else 0.0,
                 "centroide_espectral": self._centroide_suavizado,
-                "presencia_vocal": presencia_vocal if self._puerta_abierta else 0.0,
+                "presencia_vocal": self._nivel_voz if self._puerta_abierta else 0.0,
+                "voz_activa": bool(self._voz_activa and self._puerta_abierta),
                 "brillo_agudo": brillo_agudo if self._puerta_abierta else 0.0,
                 "bpm_estimado": round(self._bpm_estimado, 1),
                 "es_drop": es_drop,
                 "auto_dj_activo": self.auto_dj_activo,
                 "auto_dj_perfil": self._autodj_perfil,
+                "auto_dj_reparto": self._autodj_reparto,
                 "auto_dj_candidato": self._autodj_candidato,
                 "auto_dj_votos": self._autodj_votos,
                 "auto_dj_bloqueo_seg": self._autodj_bloqueo_seg,
@@ -898,11 +945,126 @@ class CapturadorAudioSistema:
                 disponibles.append(num_s)
         return disponibles or [1]
 
-    def _construir_reglas_auto_dj(self, perfil, salidas_disponibles=None):
-        """Adapta la coreografía del género dinámicamente SOLO a las tiras habilitadas por el usuario."""
+    def _construir_reglas_auto_dj(self, perfil, salidas_disponibles=None, con_voz=False):
+        """
+        Adapta la coreografía del género dinámicamente SOLO a las tiras habilitadas por el usuario.
+        Cuando detecta voces activas (con_voz=True), reserva automáticamente 1 o 2 tiras centrales
+        para la voz, otras para bajos/bombo y el resto para música/melodía.
+        """
         colores_eq = ["#ff0044", "#ff6a00", "#ffdd00", "#00e676", "#00ccff", "#7b2cff"]
         disp = list(salidas_disponibles or self._obtener_salidas_disponibles_autodj())
+        n_disp = len(disp)
 
+        if con_voz and n_disp >= 2:
+            # Colores armónicos para Voz, Bajos y Música según el género activo
+            temas_voz = {
+                "Dubstep / Bass Heavy": ("#00ff88", "#ff00aa", "#ffffff", 150, "cambia_al_encender"),
+                "House / Deep House": ("#ff0066", "#00e5ff", "#ffd6a0", 130, "timbre_brillo"),
+                "Techno / Hardstyle": ("#ff0033", "#0088ff", "#ffffff", 170, "cambia_golpe"),
+                "Drum & Bass / Jungle": ("#9900ff", "#00ff88", "#ffe0b0", 140, "aleatorio_al_encender"),
+                "Synthwave / Retrowave": ("#ff1493", "#00e5ff", "#ffbbdd", 110, "timbre_brillo"),
+                "Metal / Hard Rock": ("#ff1100", "#ff7700", "#ffffff", 180, "cambia_golpe"),
+                "Rock Alternativo / Indie": ("#ff2233", "#ffaa00", "#ffe4b5", 130, "cambia_al_encender"),
+                "Reggaeton / Urbano": ("#ff0055", "#00e676", "#ffd966", 120, "cambia_al_encender"),
+                "Hip-Hop / Trap": ("#aa00ff", "#00ccff", "#ffe5b4", 130, "cambia_al_encender"),
+                "Latina / Salsa / Cumbia": ("#ff3300", "#ffdd00", "#fff0cc", 110, "arcoiris_banda"),
+                "Jazz / Funk / Soul": ("#ff7700", "#00ccaa", "#ffcf88", 140, "calido_frio"),
+                "Acustica / Balada": ("#ff8833", "#44aaff", "#ffddaa", 160, "calido_frio"),
+                "Chill / Lo-Fi / Ambient": ("#0077ff", "#8844ff", "#cceeff", 120, "calido_frio"),
+            }
+            c_bajos, c_musica, c_voz, w_voz, modo_col_musica = temas_voz.get(
+                perfil, ("#ff0055", "#00ccff", "#ffe6c0", 130, "cambia_al_encender")
+            )
+
+            # Reparto inteligente simétrico según cantidad de tiras disponibles (2..6)
+            asignacion = {}  # pos en disp -> tipo ("bajos" | "voz" | "musica")
+            if n_disp == 2:
+                asignacion = {0: "bajos", 1: "voz"}
+                n_b, n_v, n_m = 1, 1, 0
+            elif n_disp == 3:
+                asignacion = {0: "bajos", 1: "voz", 2: "musica"}
+                n_b, n_v, n_m = 1, 1, 1
+            elif n_disp == 4:
+                if perfil in ("Acustica / Balada", "Jazz / Funk / Soul"):
+                    asignacion = {0: "bajos", 1: "voz", 2: "voz", 3: "musica"}
+                    n_b, n_v, n_m = 1, 2, 1
+                else:
+                    asignacion = {0: "bajos", 1: "voz", 2: "musica", 3: "bajos"}
+                    n_b, n_v, n_m = 2, 1, 1
+            elif n_disp == 5:
+                asignacion = {0: "bajos", 1: "musica", 2: "voz", 3: "musica", 4: "bajos"}
+                n_b, n_v, n_m = 2, 1, 2
+            else:  # 6 tiras: 2 Bajos extremos (1,6) · 2 Voz centro (3,4) · 2 Música (2,5)
+                asignacion = {0: "bajos", 1: "musica", 2: "voz", 3: "voz", 4: "musica", 5: "bajos"}
+                n_b, n_v, n_m = 2, 2, 2
+
+            self._autodj_reparto = f"{n_b} Bajos · {n_v} Voz · {n_m} Musica"
+            resultado = []
+            pos_act = 0
+            for idx in range(6):
+                num_s = idx + 1
+                if num_s in disp:
+                    rol = asignacion[pos_act]
+                    pos_act += 1
+                    if rol == "voz":
+                        resultado.append({
+                            "salida": num_s,
+                            "activa": True,
+                            "grupo": "B",
+                            "color": c_voz,
+                            "blanco": w_voz,
+                            "modo_color": "calido_frio" if perfil in ("Acustica / Balada", "Chill / Lo-Fi / Ambient", "Jazz / Funk / Soul") else "timbre_brillo",
+                            "banda": "voz",
+                            "reaccion": "apagado_enciende",
+                            "min_brillo": 14,
+                            "max_brillo": 100,
+                            "ganancia": 1.25,
+                        })
+                    elif rol == "bajos":
+                        resultado.append({
+                            "salida": num_s,
+                            "activa": True,
+                            "grupo": "A",
+                            "color": c_bajos,
+                            "blanco": 30 if perfil in ("Dubstep / Bass Heavy", "Techno / Hardstyle", "Metal / Hard Rock") else 0,
+                            "modo_color": "cambia_al_encender",
+                            "banda": "bajos",
+                            "reaccion": "pulso_golpe" if perfil in ("House / Deep House", "Techno / Hardstyle") else "apagado_enciende",
+                            "min_brillo": 6,
+                            "max_brillo": 100,
+                            "ganancia": 1.15,
+                        })
+                    else:  # musica
+                        resultado.append({
+                            "salida": num_s,
+                            "activa": True,
+                            "grupo": "C",
+                            "color": c_musica,
+                            "blanco": 0,
+                            "modo_color": modo_col_musica,
+                            "banda": "agudos" if pos_act > n_disp // 2 else "medios_bajos",
+                            "reaccion": "apagado_enciende",
+                            "min_brillo": 10,
+                            "max_brillo": 95,
+                            "ganancia": 1.18,
+                        })
+                else:
+                    resultado.append({
+                        "salida": num_s,
+                        "activa": False,
+                        "grupo": "A" if idx < 2 else ("B" if idx < 4 else "C"),
+                        "color": colores_eq[idx],
+                        "blanco": 0,
+                        "modo_color": "color_fijo",
+                        "banda": "bajos",
+                        "reaccion": "apagado_enciende",
+                        "min_brillo": 0,
+                        "max_brillo": 100,
+                        "ganancia": 1.0,
+                    })
+            return resultado
+
+        self._autodj_reparto = f"{n_disp} Instrumental / Ritmo"
         # Roles ordenados por prioridad visual (los primeros siempre cubren bombo/bajos y energía completa)
         roles_por_perfil = {
             "Dubstep / Bass Heavy": [
@@ -1132,14 +1294,14 @@ class CapturadorAudioSistema:
         self.invertir_reaccion = False
         salidas_disp = self._obtener_salidas_disponibles_autodj()
         self._salidas_autodj_previas = tuple(salidas_disp)
+        self._voz_autodj_previa = bool(self._voz_activa)
         self._autodj_perfil = perfil
         self._autodj_candidato = ""
         self._autodj_votos = 0
-        self._reglas_auto_dj = self._construir_reglas_auto_dj(perfil, salidas_disp)
+        self._reglas_auto_dj = self._construir_reglas_auto_dj(perfil, salidas_disp, con_voz=self._voz_activa)
         self._autodj_revision += 1
         self._autodj_detalle = (
-            f"{self.modo_reactivo} | {self.paleta_activa} | {self.filtro_frecuencia} | "
-            f"{len(salidas_disp)} tiras | {int(round(bpm))} BPM"
+            f"{self.modo_reactivo} | {self.paleta_activa} | {self._autodj_reparto} | {int(round(bpm))} BPM"
         )
 
     def _evaluar_auto_dj(self, ahora_ms, sub_b, bajos, medios, agudos, centroide, nivel, flujo, planitud, puerta_abierta, es_drop):
@@ -1184,12 +1346,20 @@ class CapturadorAudioSistema:
             self._ventana_autodj_flujo.pop(0)
             self._ventana_autodj_planitud.pop(0)
 
-        # Si el usuario encendió o apagó manualmente tiras, reacomodar Auto-DJ al instante sin cambiar de género
+        # Si el usuario encendió/apagó tiras o entró/salió voz cantada, reacomodar reparto al instante sin perder el género
         salidas_ahora = tuple(self._obtener_salidas_disponibles_autodj())
-        if self._autodj_perfil != "Manual" and self._salidas_autodj_previas is not None and salidas_ahora != self._salidas_autodj_previas:
+        voz_ahora = bool(self._voz_activa)
+        if self._autodj_perfil != "Manual" and (
+            (self._salidas_autodj_previas is not None and salidas_ahora != self._salidas_autodj_previas)
+            or (voz_ahora != self._voz_autodj_previa)
+        ):
             self._salidas_autodj_previas = salidas_ahora
-            self._reglas_auto_dj = self._construir_reglas_auto_dj(self._autodj_perfil, salidas_ahora)
+            self._voz_autodj_previa = voz_ahora
+            self._reglas_auto_dj = self._construir_reglas_auto_dj(self._autodj_perfil, salidas_ahora, con_voz=voz_ahora)
             self._autodj_revision += 1
+            self._autodj_detalle = (
+                f"{self.modo_reactivo} | {self.paleta_activa} | {self._autodj_reparto} | {int(round(self._bpm_estimado))} BPM"
+            )
 
         # Actualizar cuenta regresiva de estabilidad
         if self._ultimo_cambio_perfil_ms > 0.0 and not self._cambio_cancion_pendiente:
