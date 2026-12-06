@@ -1167,6 +1167,7 @@ class AplicacionDMX {
   _activarTodasLasSalidas() {
     this.salidasActivas = [1, 2, 3, 4, 5, 6];
     document.querySelectorAll(".chip-salida").forEach((chip) => chip.classList.add("activa"));
+    this._actualizarSalidasDisponiblesAutoDj();
     this._enviarWS({ accion: "salidas_activas", salidas: this.salidasActivas });
   }
 
@@ -1536,6 +1537,19 @@ class AplicacionDMX {
     else if (conMusica[idModo]) aplicarConMusica(conMusica[idModo]);
   }
 
+  _actualizarSalidasDisponiblesAutoDj() {
+    if (!this.motorAudio) return;
+    const disp = [];
+    for (let i = 0; i < 6; i++) {
+      const s = i + 1;
+      const r = this.reglasSalidas[i];
+      if (this.salidasActivas.includes(s) && (!r || r.activa !== false)) {
+        disp.push(s);
+      }
+    }
+    this.motorAudio.salidasDisponibles = disp.length ? disp : [1];
+  }
+
   _alternarSalidaActiva(numeroSalida) {
     if (this.salidasActivas.includes(numeroSalida)) {
       if (this.salidasActivas.length > 1) {
@@ -1549,6 +1563,7 @@ class AplicacionDMX {
     document.querySelectorAll(".chip-salida").forEach((chip) => {
       chip.classList.toggle("activa", this.salidasActivas.includes(Number(chip.dataset.salida)));
     });
+    this._actualizarSalidasDisponiblesAutoDj();
     this._enviarWS({ accion: "salidas_activas", salidas: this.salidasActivas });
   }
 
@@ -2302,8 +2317,11 @@ class AplicacionDMX {
       };
 
       card.querySelector(".t-activa").addEventListener("change", (e) => {
-        r.activa = e.target.checked;
-        card.classList.toggle("inactiva", !r.activa);
+        const estadoManual = e.target.checked;
+        if (this.reglasSalidas[idx]) this.reglasSalidas[idx].activa = estadoManual;
+        r.activa = estadoManual;
+        card.classList.toggle("inactiva", !estadoManual);
+        this._actualizarSalidasDisponiblesAutoDj();
         guardarCambio();
       });
       card.querySelector(".t-color").addEventListener("input", (e) => {

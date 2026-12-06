@@ -163,6 +163,10 @@ class MotorAudioReactivo {
     this._autoDjPaso = 0;
     this.autoDjRevision = 0;
     this.reglasAutoDj = null;
+    this.salidasDisponibles = [1, 2, 3, 4, 5, 6];
+    this._salidasAutoDjPrevias = "1,2,3,4,5,6";
+    this._bandas6Previas = [0, 0, 0, 0, 0, 0];
+    this._picoPorTira = [0.35, 0.35, 0.35, 0.35, 0.35, 0.35];
     this._ventanaDj = { sub: [], bajos: [], medios: [], agudos: [], centroide: [], energia: [], flujo: [], planitud: [] };
     this._ultimoGolpeMs = 0;
     this._contadorGolpes = 0;
@@ -418,38 +422,39 @@ class MotorAudioReactivo {
         }
       }
 
-      // 5. Puerta de Ruido con histéresis
+      // 5. Puerta de Ruido con histéresis (considera toda la mezcla para no apagar intros melódicos sin bajos)
+      const nivelPresencia = Math.max(nivelProcesado, mediosEsc * 0.85, agudosEsc * 0.78);
       const umbralCierre = Math.max(0, this.puertaRuido - 0.03);
-      if (nivelProcesado >= this.puertaRuido) {
+      if (nivelPresencia >= this.puertaRuido) {
         this._puertaAbierta = true;
-      } else if (nivelProcesado < umbralCierre) {
+      } else if (nivelPresencia < umbralCierre) {
         this._puertaAbierta = false;
       }
 
       // Energía útil con curva de contraste seleccionable
+      const nivelUtil = this.autoDjActivo ? Math.max(nivelProcesado, nivelPresencia * 0.65) : nivelProcesado;
       const energiaLineal = this._puertaAbierta
-        ? Math.min(1, Math.max(0, (nivelProcesado - this.puertaRuido) / Math.max(0.15, 1 - this.puertaRuido)))
+        ? Math.min(1, Math.max(0, (nivelUtil - this.puertaRuido) / Math.max(0.15, 1 - this.puertaRuido)))
         : 0;
       let energiaContraste = Math.pow(energiaLineal, 2.0);
       if (this.curvaRespuesta === "lineal") energiaContraste = energiaLineal;
       else if (this.curvaRespuesta === "agresiva") energiaContraste = Math.pow(energiaLineal, 3.0);
       else if (this.curvaRespuesta === "logaritmica") energiaContraste = Math.sqrt(energiaLineal);
 
-      // Nuevas métricas espectrales: flujo (ataque/onset) y centroide (timbre/brillo)
-      let flujoCrudo = 0;
-      if (this._espectroPrevio && this._espectroPrevio.length === datosFrecuencia.length) {
-        let sumaPos = 0;
-        for (let i = 1; i < 160; i++) {
-          const d = (datosFrecuencia[i] - this._espectroPrevio[i]) / 255;
-          if (d > 0) sumaPos += d;
-        }
-        flujoCrudo = (sumaPos / 160) * 8.5 * factorGanancia;
+      // Nuevas métricas espectrales: flujo (ataque/onset) desde las 6 bandas y centroide (timbre/brillo)
+      const bandasCrudo6 = [b1, b2, b3, b4, b5, b6];
+      let difBandas = 0;
+      for (let i = 0; i < 6; i++) {
+        const d = bandasCrudo6[i] - this._bandas6Previas[i];
+        if (d > 0) difBandas += d;
       }
+      this._bandas6Previas = bandasCrudo6;
+      const flujoCrudo = (difBandas / 6) * 6.5 * factorGanancia;
       if (!this._espectroPrevio || this._espectroPrevio.length !== datosFrecuencia.length) {
         this._espectroPrevio = new Uint8Array(datosFrecuencia.length);
       }
       this._espectroPrevio.set(datosFrecuencia);
-      const flujo = Math.max(0, Math.min(1, flujoCrudo));
+      const flujo = Math.max(0, Math.min(1, this._flujoActual * 0.35 + flujoCrudo * 0.65));
       this._flujoActual = flujo;
 
       let sumaPond = 0;
@@ -552,14 +557,16 @@ class MotorAudioReactivo {
       if (esGolpe) {
         if (this._ultimoGolpeMs > 0) {
           const deltaBeat = marcaTiempo - this._ultimoGolpeMs;
-          if (deltaBeat >= 260 && deltaBeat <= 1250) {
+          if (deltaBeat >= 310 && deltaBeat <= 1250) {
             this._tiemposGolpesMs.push(deltaBeat);
             if (this._tiemposGolpesMs.length > 8) this._tiemposGolpesMs.shift();
             if (this._tiemposGolpesMs.length >= 3) {
               const ord = [...this._tiemposGolpesMs].sort((a, b) => a - b);
               const med = ord[Math.floor(ord.length / 2)];
-              const bpmNuevo = Math.max(55, Math.min(195, 60000 / med));
-              this._bpmEstimado = this._bpmEstimado * 0.7 + bpmNuevo * 0.3;
+              let bpmNuevo = 60000 / med;
+              if (bpmNuevo > 172) bpmNuevo *= 0.5;
+              bpmNuevo = Math.max(60, Math.min(172, bpmNuevo));
+              this._bpmEstimado = this._bpmEstimado * 0.72 + bpmNuevo * 0.28;
             }
           }
         }
@@ -677,7 +684,7 @@ class MotorAudioReactivo {
             medios_bajos: Math.min(1, b3 * factorGanancia),
             medios: mediosEsc,
             agudos: agudosEsc,
-            todo: nivelProcesado,
+            todo: Math.max(nivelProcesado, mediosEsc * 0.85, agudosEsc * 0.78),
             flujo,
             centroide: this._centroideSuavizado,
           };
@@ -713,179 +720,208 @@ class MotorAudioReactivo {
     this.ctxCanvas.fillRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
-  _construirReglasAutoDj(perfil) {
+  _construirReglasAutoDj(perfil, salidasDisp = null) {
     const coloresEq = ["#ff0044", "#ff6a00", "#ffdd00", "#00e676", "#00ccff", "#7b2cff"];
-    const r = (i, grupo, banda, modo_color, reaccion, color = null, blanco = 0, min_brillo = 0, max_brillo = 100) => ({
-      salida: i + 1,
-      activa: true,
-      grupo,
-      color: color || coloresEq[i],
-      blanco,
-      modo_color,
-      banda,
-      reaccion,
-      min_brillo,
-      max_brillo,
-      ganancia: 1.0,
-    });
+    const disp = (salidasDisp && salidasDisp.length ? salidasDisp : this.salidasDisponibles) || [1];
 
-    if (perfil === "Dubstep / Bass Heavy") {
-      return [
-        r(0, "A", "sub_bajos", "aleatorio_al_encender", "pico_retenido", "#b400ff", 40),
-        r(1, "A", "bajos", "aleatorio_al_encender", "doble_destello", "#00ff88", 60),
-        r(2, "B", "medios_bajos", "cambia_golpe", "flujo_ataque", "#ff0088", 0),
-        r(3, "B", "medios", "cambia_golpe", "flujo_ataque", "#00e5ff", 0),
-        r(4, "C", "agudos", "aleatorio_al_encender", "estrobo_golpe", "#ffffff", 240),
-        r(5, "C", "agudos", "aleatorio_al_encender", "estrobo_golpe", "#ffffff", 240),
-      ];
+    const rolesPorPerfil = {
+      "Dubstep / Bass Heavy": [
+        ["bajos", "aleatorio_al_encender", "apagado_enciende", "#b400ff", 40, 6, 100],
+        ["sub_bajos", "cambia_al_encender", "pulso_golpe", "#00ff88", 60, 4, 100],
+        ["bajos", "cambia_golpe", "apagado_enciende", "#ff0088", 40, 8, 100],
+        ["medios_bajos", "aleatorio_al_encender", "apagado_enciende", "#00e5ff", 20, 8, 100],
+        ["todo", "cambia_al_encender", "doble_destello", "#ffffff", 180, 6, 100],
+        ["bajos", "aleatorio_al_encender", "pico_retenido", "#ff2255", 50, 8, 100],
+      ],
+      "House / Deep House": [
+        ["bajos", "cambia_al_encender", "apagado_enciende", "#ff0066", 0, 8, 100],
+        ["todo", "timbre_brillo", "invertido", "#2244ff", 0, 14, 92],
+        ["bajos", "cambia_al_encender", "pulso_golpe", "#ff00cc", 0, 6, 100],
+        ["medios", "timbre_brillo", "apagado_enciende", "#00d4ff", 0, 10, 95],
+        ["agudos", "cambia_golpe", "apagado_enciende", "#00ffaa", 90, 8, 95],
+        ["todo", "arcoiris_banda", "respiracion_banda", "#aa44ff", 0, 12, 90],
+      ],
+      "Techno / Hardstyle": [
+        ["bajos", "cambia_golpe", "apagado_enciende", "#ff0033", 100, 4, 100],
+        ["bajos", "cambia_al_encender", "pulso_golpe", "#0055ff", 140, 4, 100],
+        ["todo", "cambia_golpe", "doble_destello", "#ffffff", 200, 4, 100],
+        ["bajos", "cambia_al_encender", "apagado_enciende", "#00ffff", 80, 4, 100],
+        ["medios_bajos", "cambia_golpe", "apagado_enciende", "#ff0033", 80, 4, 100],
+        ["todo", "cambia_golpe", "estrobo_golpe", "#ffffff", 220, 4, 100],
+      ],
+      "Drum & Bass / Jungle": [
+        ["bajos", "aleatorio_al_encender", "apagado_enciende", "#8800ff", 20, 8, 100],
+        ["todo", "aleatorio_al_encender", "doble_destello", "#00ff66", 60, 8, 100],
+        ["sub_bajos", "cambia_al_encender", "pico_retenido", "#ff00aa", 0, 6, 100],
+        ["medios", "aleatorio_al_encender", "apagado_enciende", "#00ccff", 20, 8, 100],
+        ["agudos", "cambia_golpe", "apagado_enciende", "#ffdd00", 120, 6, 100],
+        ["bajos", "cambia_golpe", "pulso_golpe", "#ffffff", 140, 6, 100],
+      ],
+      "Synthwave / Retrowave": [
+        ["bajos", "cambia_al_encender", "apagado_enciende", "#ff1493", 0, 14, 100],
+        ["medios", "timbre_brillo", "respiracion_banda", "#00e5ff", 0, 16, 95],
+        ["todo", "timbre_brillo", "apagado_enciende", "#9933ff", 0, 14, 95],
+        ["medios_bajos", "arcoiris_banda", "apagado_enciende", "#ff44cc", 0, 12, 95],
+        ["agudos", "timbre_brillo", "pico_retenido", "#00bfff", 0, 12, 95],
+        ["bajos", "cambia_al_encender", "respiracion_banda", "#ff1493", 0, 14, 100],
+      ],
+      "Metal / Hard Rock": [
+        ["bajos", "cambia_golpe", "apagado_enciende", "#ff0000", 40, 8, 100],
+        ["todo", "cambia_golpe", "apagado_enciende", "#ff4400", 80, 8, 100],
+        ["medios", "cambia_golpe", "doble_destello", "#ff7700", 90, 6, 100],
+        ["medios_bajos", "cambia_al_encender", "apagado_enciende", "#ff1100", 40, 8, 100],
+        ["agudos", "cambia_golpe", "apagado_enciende", "#ffffff", 200, 6, 100],
+        ["bajos", "cambia_golpe", "pulso_golpe", "#ffaa00", 120, 6, 100],
+      ],
+      "Rock Alternativo / Indie": [
+        ["bajos", "cambia_al_encender", "apagado_enciende", "#ff2233", 0, 10, 100],
+        ["medios", "cambia_al_encender", "apagado_enciende", "#ff7700", 0, 10, 100],
+        ["todo", "cambia_golpe", "apagado_enciende", "#ffdd00", 0, 10, 100],
+        ["medios_bajos", "cambia_al_encender", "pico_retenido", "#00e676", 0, 10, 100],
+        ["agudos", "timbre_brillo", "apagado_enciende", "#00ccff", 0, 10, 100],
+        ["bajos", "cambia_al_encender", "pulso_golpe", "#7b2cff", 0, 8, 100],
+      ],
+      "Reggaeton / Urbano": [
+        ["bajos", "cambia_al_encender", "apagado_enciende", "#ff0044", 0, 8, 100],
+        ["sub_bajos", "cambia_al_encender", "pulso_golpe", "#ff6600", 0, 6, 100],
+        ["medios", "cambia_al_encender", "apagado_enciende", "#00e676", 0, 10, 100],
+        ["todo", "cambia_al_encender", "apagado_enciende", "#ffdd00", 0, 10, 100],
+        ["agudos", "aleatorio_al_encender", "apagado_enciende", "#00d4ff", 0, 8, 100],
+        ["bajos", "cambia_golpe", "apagado_enciende", "#cc00ff", 0, 8, 100],
+      ],
+      "Hip-Hop / Trap": [
+        ["sub_bajos", "cambia_al_encender", "pico_retenido", "#aa00ff", 0, 8, 100],
+        ["bajos", "cambia_al_encender", "apagado_enciende", "#ff0055", 0, 8, 100],
+        ["todo", "calido_frio", "apagado_enciende", "#ff4400", 0, 8, 100],
+        ["medios", "timbre_brillo", "apagado_enciende", "#0099ff", 0, 8, 100],
+        ["agudos", "aleatorio_al_encender", "doble_destello", "#ffffff", 160, 6, 100],
+        ["bajos", "cambia_golpe", "pulso_golpe", "#00ffff", 80, 6, 100],
+      ],
+      "Latina / Salsa / Cumbia": [
+        ["bajos", "cambia_al_encender", "apagado_enciende", "#ff3300", 0, 12, 100],
+        ["medios", "arcoiris_banda", "apagado_enciende", "#ffbb00", 0, 12, 100],
+        ["todo", "cambia_al_encender", "apagado_enciende", "#00e676", 0, 12, 100],
+        ["medios_bajos", "arcoiris_banda", "apagado_enciende", "#00d4ff", 0, 12, 100],
+        ["agudos", "cambia_golpe", "apagado_enciende", "#ff0088", 40, 10, 100],
+        ["todo", "arcoiris_banda", "pico_retenido", "#7b2cff", 0, 12, 100],
+      ],
+      "Jazz / Funk / Soul": [
+        ["bajos", "timbre_brillo", "pico_retenido", "#ff7700", 30, 14, 92],
+        ["medios", "calido_frio", "apagado_enciende", "#ffaa22", 30, 14, 95],
+        ["todo", "timbre_brillo", "respiracion_banda", "#00ccaa", 20, 14, 90],
+        ["medios_bajos", "calido_frio", "pico_retenido", "#ff4466", 20, 12, 92],
+        ["agudos", "timbre_brillo", "apagado_enciende", "#44aaff", 20, 12, 90],
+        ["todo", "calido_frio", "respiracion_banda", "#ff8822", 30, 14, 90],
+      ],
+      "Acustica / Balada": [
+        ["todo", "calido_frio", "respiracion_banda", "#ff8833", 90, 22, 82],
+        ["medios", "calido_frio", "apagado_enciende", "#ffaa44", 70, 20, 86],
+        ["todo", "timbre_brillo", "respiracion_banda", "#ffbb66", 60, 18, 86],
+        ["medios", "timbre_brillo", "apagado_enciende", "#00ccff", 40, 18, 86],
+        ["agudos", "calido_frio", "pico_retenido", "#66aaff", 30, 16, 80],
+        ["todo", "calido_frio", "respiracion_banda", "#ff8833", 90, 22, 82],
+      ],
+      "Chill / Lo-Fi / Ambient": [
+        ["todo", "calido_frio", "respiracion_banda", "#0077ff", 40, 24, 76],
+        ["bajos", "timbre_brillo", "respiracion_banda", "#00ccaa", 30, 20, 78],
+        ["medios", "timbre_brillo", "respiracion_banda", "#3366ff", 20, 20, 80],
+        ["todo", "arcoiris_banda", "respiracion_banda", "#8844ff", 20, 20, 80],
+        ["agudos", "timbre_brillo", "pico_retenido", "#00e5ff", 20, 18, 76],
+        ["todo", "calido_frio", "respiracion_banda", "#0077ff", 40, 24, 76],
+      ],
+    };
+    const rolesDefault = [
+      ["bajos", "cambia_al_encender", "apagado_enciende", "#ff0044", 0, 10, 100],
+      ["todo", "cambia_al_encender", "apagado_enciende", "#ff6a00", 0, 10, 100],
+      ["medios", "cambia_al_encender", "apagado_enciende", "#ffdd00", 0, 10, 100],
+      ["medios_bajos", "timbre_brillo", "apagado_enciende", "#00e676", 0, 10, 100],
+      ["agudos", "cambia_golpe", "apagado_enciende", "#00ccff", 40, 8, 100],
+      ["bajos", "cambia_al_encender", "pulso_golpe", "#7b2cff", 0, 8, 100],
+    ];
+    const roles = rolesPorPerfil[perfil] || rolesDefault;
+    const resultado = [];
+    let posAct = 0;
+
+    for (let idx = 0; idx < 6; idx++) {
+      const numS = idx + 1;
+      if (disp.includes(numS)) {
+        let [banda, modo_color, reaccion, color, blanco, min_brillo, max_brillo] = roles[posAct % roles.length];
+        if (disp.length === 1) {
+          banda = ["Dubstep / Bass Heavy", "Techno / Hardstyle", "Reggaeton / Urbano", "Hip-Hop / Trap"].includes(perfil) ? "bajos" : "todo";
+          reaccion = "apagado_enciende";
+        }
+        resultado.push({
+          salida: numS,
+          activa: true,
+          grupo: posAct < 2 ? "A" : posAct < 4 ? "B" : "C",
+          color: color || coloresEq[idx],
+          blanco,
+          modo_color,
+          banda,
+          reaccion,
+          min_brillo,
+          max_brillo,
+          ganancia: 1.15,
+        });
+        posAct += 1;
+      } else {
+        resultado.push({
+          salida: numS,
+          activa: false,
+          grupo: idx < 2 ? "A" : idx < 4 ? "B" : "C",
+          color: coloresEq[idx],
+          blanco: 0,
+          modo_color: "color_fijo",
+          banda: "bajos",
+          reaccion: "apagado_enciende",
+          min_brillo: 0,
+          max_brillo: 100,
+          ganancia: 1.0,
+        });
+      }
     }
-    if (perfil === "House / Deep House") {
-      return [
-        r(0, "A", "bajos", "cambia_al_encender", "pulso_golpe", "#ff0066"),
-        r(1, "A", "bajos", "cambia_al_encender", "pulso_golpe", "#ff00cc"),
-        r(2, "B", "bajos", "timbre_brillo", "invertido", "#2244ff", 0, 14, 90),
-        r(3, "B", "bajos", "timbre_brillo", "invertido", "#00d4ff", 0, 14, 90),
-        r(4, "C", "agudos", "cambia_golpe", "flujo_ataque", "#00ffaa", 120),
-        r(5, "C", "medios", "arcoiris_banda", "respiracion_banda", "#aa44ff", 0, 10, 85),
-      ];
-    }
-    if (perfil === "Techno / Hardstyle") {
-      return [
-        r(0, "A", "bajos", "cambia_golpe", "pulso_golpe", "#ff0033", 120),
-        r(1, "A", "bajos", "cambia_golpe", "estrobo_golpe", "#ffffff", 230),
-        r(2, "B", "bajos", "cambia_al_encender", "pulso_golpe", "#0055ff", 80),
-        r(3, "B", "agudos", "cambia_golpe", "doble_destello", "#00ffff", 140),
-        r(4, "C", "bajos", "cambia_al_encender", "pulso_golpe", "#ff0033", 120),
-        r(5, "C", "agudos", "cambia_golpe", "estrobo_golpe", "#ffffff", 230),
-      ];
-    }
-    if (perfil === "Drum & Bass / Jungle") {
-      return [
-        r(0, "A", "sub_bajos", "cambia_al_encender", "pico_retenido", "#8800ff"),
-        r(1, "A", "bajos", "aleatorio_al_encender", "doble_destello", "#00ff66"),
-        r(2, "B", "medios", "aleatorio_al_encender", "flujo_ataque", "#ff00aa"),
-        r(3, "B", "medios_bajos", "aleatorio_al_encender", "flujo_ataque", "#00ccff"),
-        r(4, "C", "agudos", "cambia_golpe", "doble_destello", "#ffdd00", 160),
-        r(5, "C", "agudos", "cambia_golpe", "estrobo_golpe", "#ffffff", 200),
-      ];
-    }
-    if (perfil === "Synthwave / Retrowave") {
-      return [
-        r(0, "A", "bajos", "color_fijo", "pulso_golpe", "#ff1493"),
-        r(1, "A", "medios_bajos", "timbre_brillo", "respiracion_banda", "#9933ff", 0, 15, 92),
-        r(2, "B", "medios", "timbre_brillo", "apagado_enciende", "#00e5ff", 0, 10, 95),
-        r(3, "B", "medios", "arcoiris_banda", "apagado_enciende", "#ff44cc", 0, 10, 95),
-        r(4, "C", "agudos", "timbre_brillo", "pico_retenido", "#00bfff"),
-        r(5, "C", "bajos", "color_fijo", "pulso_golpe", "#ff1493"),
-      ];
-    }
-    if (perfil === "Metal / Hard Rock") {
-      return [
-        r(0, "A", "bajos", "color_fijo", "pulso_golpe", "#ff0000", 40),
-        r(1, "A", "medios_bajos", "cambia_golpe", "flujo_ataque", "#ff4400", 60),
-        r(2, "B", "medios", "cambia_golpe", "doble_destello", "#ff7700", 90),
-        r(3, "B", "medios", "cambia_golpe", "flujo_ataque", "#ff1100", 40),
-        r(4, "C", "agudos", "color_fijo", "estrobo_golpe", "#ffffff", 240),
-        r(5, "C", "todo", "cambia_golpe", "doble_destello", "#ffaa00", 180),
-      ];
-    }
-    if (perfil === "Rock Alternativo / Indie") {
-      const bandas = ["sub_bajos", "bajos", "medios_bajos", "medios", "medios", "agudos"];
-      return bandas.map((b, i) =>
-        r(i, i < 2 ? "A" : i < 4 ? "B" : "C", b, "cambia_al_encender", i < 2 ? "pulso_golpe" : "flujo_ataque", coloresEq[i])
-      );
-    }
-    if (perfil === "Reggaeton / Urbano") {
-      return [
-        r(0, "A", "sub_bajos", "cambia_al_encender", "pulso_golpe", "#ff0044"),
-        r(1, "A", "bajos", "cambia_al_encender", "pulso_golpe", "#ff6600"),
-        r(2, "B", "medios", "cambia_al_encender", "apagado_enciende", "#00e676"),
-        r(3, "B", "medios", "cambia_al_encender", "apagado_enciende", "#ffdd00"),
-        r(4, "C", "agudos", "aleatorio_al_encender", "doble_destello", "#00d4ff"),
-        r(5, "C", "bajos", "cambia_golpe", "pulso_golpe", "#cc00ff"),
-      ];
-    }
-    if (perfil === "Hip-Hop / Trap") {
-      return [
-        r(0, "A", "sub_bajos", "cambia_al_encender", "pico_retenido", "#aa00ff"),
-        r(1, "A", "sub_bajos", "calido_frio", "pico_retenido", "#ff0055"),
-        r(2, "B", "bajos", "cambia_al_encender", "pulso_golpe", "#ff4400"),
-        r(3, "B", "medios", "timbre_brillo", "apagado_enciende", "#0099ff"),
-        r(4, "C", "agudos", "aleatorio_al_encender", "estrobo_golpe", "#ffffff", 200),
-        r(5, "C", "agudos", "cambia_golpe", "doble_destello", "#00ffff", 120),
-      ];
-    }
-    if (perfil === "Latina / Salsa / Cumbia") {
-      const bandas = ["bajos", "medios_bajos", "medios", "medios", "agudos", "agudos"];
-      return bandas.map((b, i) =>
-        r(i, i < 2 ? "A" : i < 4 ? "B" : "C", b, i % 2 === 0 ? "arcoiris_banda" : "cambia_al_encender", i >= 3 ? "flujo_ataque" : "apagado_enciende", coloresEq[i])
-      );
-    }
-    if (perfil === "Jazz / Funk / Soul") {
-      const bandas = ["bajos", "medios_bajos", "medios", "medios", "agudos", "todo"];
-      return bandas.map((b, i) =>
-        r(i, i < 2 ? "A" : i < 4 ? "B" : "C", b, i % 2 === 0 ? "timbre_brillo" : "calido_frio", i < 3 ? "pico_retenido" : "respiracion_banda", coloresEq[i], 30, 10, 90)
-      );
-    }
-    if (perfil === "Acustica / Balada") {
-      return [
-        r(0, "A", "todo", "calido_frio", "respiracion_banda", "#ff8833", 90, 20, 75),
-        r(1, "A", "medios", "calido_frio", "respiracion_banda", "#ffaa44", 70, 18, 80),
-        r(2, "B", "medios", "timbre_brillo", "apagado_enciende", "#ffbb66", 60, 15, 85),
-        r(3, "B", "medios", "timbre_brillo", "apagado_enciende", "#00ccff", 40, 15, 85),
-        r(4, "C", "agudos", "calido_frio", "pico_retenido", "#66aaff", 30, 12, 75),
-        r(5, "C", "todo", "calido_frio", "respiracion_banda", "#ff8833", 90, 20, 75),
-      ];
-    }
-    if (perfil === "Chill / Lo-Fi / Ambient") {
-      return [
-        r(0, "A", "todo", "calido_frio", "respiracion_banda", "#0077ff", 40, 22, 68),
-        r(1, "A", "bajos", "timbre_brillo", "respiracion_banda", "#00ccaa", 30, 18, 72),
-        r(2, "B", "medios", "timbre_brillo", "respiracion_banda", "#3366ff", 20, 18, 75),
-        r(3, "B", "medios", "arcoiris_banda", "respiracion_banda", "#8844ff", 20, 18, 75),
-        r(4, "C", "agudos", "timbre_brillo", "pico_retenido", "#00e5ff", 20, 15, 70),
-        r(5, "C", "todo", "calido_frio", "respiracion_banda", "#0077ff", 40, 22, 68),
-      ];
-    }
-    const bandas = ["sub_bajos", "bajos", "medios_bajos", "medios", "agudos", "agudos"];
-    return bandas.map((b, i) =>
-      r(i, i < 2 ? "A" : i < 4 ? "B" : "C", b, i < 4 ? "cambia_al_encender" : "timbre_brillo", i < 2 ? "pulso_golpe" : i < 4 ? "apagado_enciende" : "flujo_ataque", coloresEq[i])
-    );
+    return resultado;
   }
 
   _clasificarGeneroAutoDj(bpm, mSub, mB, mM, mA, mC, mEn, mF, mPl, varC, esDrop) {
-    if (mEn < 0.28 || (bpm < 86 && mF < 0.14 && mB < 0.30)) return "Chill / Lo-Fi / Ambient";
-    if (mEn < 0.42 && mM > mB * 1.15 && mF < 0.20) return "Acustica / Balada";
-    if (bpm >= 156 || (bpm >= 146 && mF > 0.32 && mA > 0.34)) return "Drum & Bass / Jungle";
-    if ((esDrop && mSub > 0.48) || (mSub > 0.54 && mF > 0.28 && ((bpm >= 130 && bpm <= 156) || bpm <= 78))) return "Dubstep / Bass Heavy";
-    if (mPl > 0.44 && mEn > 0.52 && mM > 0.42 && mF > 0.26) return "Metal / Hard Rock";
-    if (bpm >= 130 && mB >= 0.38 && mEn >= 0.48) return "Techno / Hardstyle";
-    if (bpm >= 116 && bpm < 130 && mB >= 0.36 && mPl < 0.42) return "House / Deep House";
-    if (mSub > mM * 1.25 && mA >= 0.28 && (bpm < 90 || bpm >= 128)) return "Hip-Hop / Trap";
-    if (bpm >= 86 && bpm <= 106 && mB >= 0.36 && mM >= 0.26) return "Reggaeton / Urbano";
+    if (mEn < 0.25 || (bpm < 84 && mF < 0.14 && mB < 0.28)) return "Chill / Lo-Fi / Ambient";
+    if (mEn < 0.40 && mM > mB * 1.15 && mF < 0.20) return "Acustica / Balada";
+    if (
+      (esDrop && (mB > 0.42 || mSub > 0.40)) ||
+      (mB > 0.36 && mB > mM * 1.24 && (bpm >= 126 || bpm <= 78)) ||
+      (mSub > 0.46 && mF > 0.24)
+    ) {
+      return "Dubstep / Bass Heavy";
+    }
+    if (bpm >= 158 && mF > 0.28 && mA > 0.30) return "Drum & Bass / Jungle";
+    if (mPl > 0.44 && mEn > 0.50 && mM > 0.40 && mF > 0.24) return "Metal / Hard Rock";
+    if (bpm >= 130 && mB >= 0.36 && mEn >= 0.46) return "Techno / Hardstyle";
+    if (bpm >= 116 && bpm < 130 && mB >= 0.34 && mPl < 0.42) return "House / Deep House";
+    if (mSub > mM * 1.20 && mA >= 0.25 && (bpm < 90 || bpm >= 128)) return "Hip-Hop / Trap";
+    if (bpm >= 86 && bpm <= 106 && mB >= 0.34 && mM >= 0.24) return "Reggaeton / Urbano";
     if (varC > 0.042 && bpm >= 82 && bpm <= 122 && mM >= 0.32 && mPl < 0.38) return "Jazz / Funk / Soul";
-    if (bpm >= 96 && bpm <= 122 && mC > 0.44 && mF < 0.22 && mEn >= 0.36) return "Synthwave / Retrowave";
-    if (mM + mA > mB * 1.45 && mF > 0.24 && bpm >= 94 && bpm <= 126) return "Latina / Salsa / Cumbia";
-    if (mM >= 0.36 && mF > 0.22 && mPl >= 0.30) return "Rock Alternativo / Indie";
+    if (bpm >= 96 && bpm <= 122 && mC > 0.44 && mF < 0.22 && mEn >= 0.34) return "Synthwave / Retrowave";
+    if (mM + mA > mB * 1.45 && mF > 0.22 && bpm >= 94 && bpm <= 126) return "Latina / Salsa / Cumbia";
+    if (mM >= 0.34 && mF > 0.20 && mPl >= 0.28) return "Rock Alternativo / Indie";
     return "Pop / Dance Pop";
   }
 
   _aplicarPerfilAutoDj(perfil, bpm) {
     const recetas = {
-      "Dubstep / Bass Heavy": ["pulso_doble", "rave", "solo_bajos", "drop_musical", "agresiva", "personalizado_por_tira", 0.46, 0.70, 170, 0, true],
-      "House / Deep House": ["sidechain_inverso", "vaporwave", "solo_bajos", "cada_2_golpes", "dinamica", "personalizado_por_tira", 0.40, 0.78, 220, 5, true],
-      "Techno / Hardstyle": ["estrobo_beat", "neon", "solo_bajos", "golpe_beat", "agresiva", "pares_impares", 0.46, 0.72, 180, 0, true],
-      "Drum & Bass / Jungle": ["ataque_espectral", "rave", "todas", "flujo_espectral", "agresiva", "personalizado_por_tira", 0.42, 0.70, 160, 0, true],
-      "Synthwave / Retrowave": ["psicodelico", "vaporwave", "musical", "cada_4_golpes", "dinamica", "personalizado_por_tira", 0.38, 0.85, 300, 12, false],
-      "Metal / Hard Rock": ["fuego_musical", "fuego", "todas", "flujo_espectral", "agresiva", "personalizado_por_tira", 0.48, 0.74, 180, 0, true],
-      "Rock Alternativo / Indie": ["espectro", "fuego", "musical", "flujo_espectral", "dinamica", "personalizado_por_tira", 0.42, 0.80, 240, 5, false],
-      "Reggaeton / Urbano": ["apagado_cambia", "tropical", "solo_bajos", "golpe_beat", "agresiva", "personalizado_por_tira", 0.42, 0.76, 240, 0, false],
-      "Hip-Hop / Trap": ["solo_bombo", "neon", "solo_bajos", "pico_agudos", "agresiva", "personalizado_por_tira", 0.42, 0.75, 250, 0, false],
-      "Pop / Dance Pop": ["club", "arcoiris", "musical", "cada_2_golpes", "dinamica", "personalizado_por_tira", 0.40, 0.80, 240, 5, false],
-      "Latina / Salsa / Cumbia": ["arcoiris_ritmo", "tropical", "voz_agudos", "flujo_espectral", "dinamica", "intercalado_1a1", 0.40, 0.80, 230, 8, false],
-      "Jazz / Funk / Soul": ["timbre_color", "fuego", "musical", "cambio_brillo", "dinamica", "personalizado_por_tira", 0.36, 0.85, 320, 12, false],
-      "Acustica / Balada": ["vela_ambiente", "oceano", "voz_agudos", "pico_vocal", "logaritmica", "personalizado_por_tira", 0.34, 0.89, 400, 20, false],
-      "Chill / Lo-Fi / Ambient": ["onda_chill", "oceano", "musical", "cambio_brillo", "logaritmica", "uniforme", 0.32, 0.92, 460, 25, false],
+      "Dubstep / Bass Heavy": ["apagado_cambia", "rave", "solo_bajos", "golpe_beat", "dinamica", "personalizado_por_tira", 0.36, 0.78, 200, 8, true],
+      "House / Deep House": ["sidechain_inverso", "vaporwave", "solo_bajos", "cada_2_golpes", "dinamica", "personalizado_por_tira", 0.38, 0.80, 220, 8, true],
+      "Techno / Hardstyle": ["apagado_cambia", "neon", "solo_bajos", "golpe_beat", "agresiva", "personalizado_por_tira", 0.40, 0.76, 190, 5, true],
+      "Drum & Bass / Jungle": ["apagado_cambia", "rave", "todas", "golpe_beat", "dinamica", "personalizado_por_tira", 0.38, 0.76, 180, 8, true],
+      "Synthwave / Retrowave": ["psicodelico", "vaporwave", "musical", "cada_4_golpes", "dinamica", "personalizado_por_tira", 0.36, 0.85, 300, 14, false],
+      "Metal / Hard Rock": ["fuego_musical", "fuego", "todas", "flujo_espectral", "dinamica", "personalizado_por_tira", 0.42, 0.78, 190, 8, true],
+      "Rock Alternativo / Indie": ["espectro", "fuego", "musical", "flujo_espectral", "dinamica", "personalizado_por_tira", 0.38, 0.82, 240, 10, false],
+      "Reggaeton / Urbano": ["apagado_cambia", "tropical", "solo_bajos", "golpe_beat", "dinamica", "personalizado_por_tira", 0.38, 0.78, 230, 8, false],
+      "Hip-Hop / Trap": ["solo_bombo", "neon", "solo_bajos", "golpe_beat", "dinamica", "personalizado_por_tira", 0.38, 0.78, 240, 8, false],
+      "Pop / Dance Pop": ["club", "arcoiris", "musical", "cada_2_golpes", "dinamica", "personalizado_por_tira", 0.38, 0.82, 240, 10, false],
+      "Latina / Salsa / Cumbia": ["arcoiris_ritmo", "tropical", "voz_agudos", "flujo_espectral", "dinamica", "personalizado_por_tira", 0.38, 0.82, 230, 12, false],
+      "Jazz / Funk / Soul": ["timbre_color", "fuego", "musical", "cambio_brillo", "dinamica", "personalizado_por_tira", 0.35, 0.86, 320, 14, false],
+      "Acustica / Balada": ["vela_ambiente", "oceano", "voz_agudos", "pico_vocal", "logaritmica", "personalizado_por_tira", 0.32, 0.89, 400, 20, false],
+      "Chill / Lo-Fi / Ambient": ["onda_chill", "oceano", "musical", "cambio_brillo", "logaritmica", "personalizado_por_tira", 0.30, 0.92, 460, 24, false],
     };
     const r = recetas[perfil] || recetas["Pop / Dance Pop"];
     [
@@ -906,9 +942,10 @@ class MotorAudioReactivo {
     this.autoDjPerfil = perfil;
     this.autoDjCandidato = "";
     this.autoDjVotos = 0;
-    this.reglasAutoDj = this._construirReglasAutoDj(perfil);
+    this._salidasAutoDjPrevias = this.salidasDisponibles.join(",");
+    this.reglasAutoDj = this._construirReglasAutoDj(perfil, this.salidasDisponibles);
     this.autoDjRevision += 1;
-    this.autoDjDetalle = `${this.modoReactivo} | ${this.paletaActiva} | ${this.filtroFrecuencia} | ${this.criterioDisparo} | ${this.distribucionSalidas} | ${Math.round(bpm)} BPM`;
+    this.autoDjDetalle = `${this.modoReactivo} | ${this.paletaActiva} | ${this.filtroFrecuencia} | ${this.salidasDisponibles.length} tiras | ${Math.round(bpm)} BPM`;
   }
 
   _evaluarAutoDj(ahoraMs, subB, bajos, medios, agudos, centroide, nivel, flujo, planitud, puertaAbierta, esDrop) {
@@ -930,6 +967,13 @@ class MotorAudioReactivo {
     v.centroide.push(centroide); v.energia.push(nivel); v.flujo.push(flujo); v.planitud.push(planitud);
     if (v.energia.length > 240) {
       Object.keys(v).forEach((k) => v[k].shift());
+    }
+
+    const claveSalidas = this.salidasDisponibles.join(",");
+    if (this.autoDjPerfil !== "Manual" && claveSalidas !== this._salidasAutoDjPrevias) {
+      this._salidasAutoDjPrevias = claveSalidas;
+      this.reglasAutoDj = this._construirReglasAutoDj(this.autoDjPerfil, this.salidasDisponibles);
+      this.autoDjRevision += 1;
     }
 
     if (this._ultimoCambioPerfilMs > 0 && !this._cambioCancionPendiente) {
@@ -996,23 +1040,36 @@ class MotorAudioReactivo {
     const paleta = trama.paleta || this._obtenerPaletaActual();
     const ahora = trama.marcaTiempo || performance.now();
     const bandas = trama.bandasPorNombre || {};
+    const nivelGlobal = bandas.todo || 0;
+    const bajosGlobal = bandas.bajos || 0;
+    const puertaGlobal = Boolean(trama.puertaAbierta);
 
     for (let idx = 0; idx < 6; idx++) {
       const numS = idx + 1;
       const regla = reglas[idx] || {};
-      if (regla.activa === false) {
+      if (regla.activa === false || !this.salidasDisponibles.includes(numS)) {
         mapa[numS] = [0, 0, 0, 0];
         continue;
       }
 
       const gan = Number(regla.ganancia || 1.0);
-      const valCrudo = Math.min(1, (bandas[regla.banda || "bajos"] || 0) * gan);
-      const abierta = valCrudo >= this.puertaRuido;
+      const valBanda = (bandas[regla.banda || "bajos"] || 0) * gan;
+      this._picoPorTira[idx] = Math.max(valBanda, this._picoPorTira[idx] * 0.992, 0.24);
+      const valNorm = Math.min(1, (valBanda / this._picoPorTira[idx]) * 0.88);
+      let valCrudo = Math.max(Math.min(1, valBanda), valNorm * (puertaGlobal ? 0.65 : 0));
+
+      if (this.autoDjActivo && puertaGlobal) {
+        valCrudo = Math.max(valCrudo, nivelGlobal * 0.55, bajosGlobal * 0.45);
+      }
+
+      const puertaTira = this.puertaRuido * (puertaGlobal ? 0.42 : 1.0);
+      const abierta = valCrudo >= puertaTira;
       const enTira = abierta
-        ? Math.pow(Math.max(0, (valCrudo - this.puertaRuido) / Math.max(0.15, 1 - this.puertaRuido)), 1.9)
+        ? Math.pow(Math.min(1, Math.max(0, (valCrudo - puertaTira) / Math.max(0.15, 1 - puertaTira))), 1.35)
         : 0;
 
-      if (abierta && valCrudo >= this.umbralDisparo && ahora - this._ultimoGolpeTiraMs[idx] >= this.cooldownCambioMs) {
+      const umbralTira = Math.max(puertaTira + 0.12, this.umbralDisparo * 0.85);
+      if (abierta && valCrudo >= umbralTira && ahora - this._ultimoGolpeTiraMs[idx] >= this.cooldownCambioMs) {
         this._ultimoGolpeTiraMs[idx] = ahora;
         this._pulsoPorTira[idx] = 1.0;
         this._colorIdxPorTira[idx] = (this._colorIdxPorTira[idx] + 1) % paleta.length;
@@ -1037,21 +1094,26 @@ class MotorAudioReactivo {
       const reaccion = regla.reaccion || "apagado_enciende";
       let intens = 0;
       if (reaccion === "fijo_brillo") intens = 1.0;
-      else if (reaccion === "pulso_golpe") intens = this._pulsoPorTira[idx];
-      else if (reaccion === "invertido") intens = Math.max(0, 1 - Math.max(this._pulsoPorTira[idx], this._envPorTira[idx]));
-      else if (reaccion === "estrobo_golpe") intens = this._pulsoPorTira[idx] > 0.55 ? 1.0 : 0.0;
+      else if (reaccion === "pulso_golpe") intens = Math.max(this._pulsoPorTira[idx], this._envPorTira[idx] * 0.35);
+      else if (reaccion === "invertido") intens = Math.max(0.08, 1 - Math.max(this._pulsoPorTira[idx], this._envPorTira[idx]));
+      else if (reaccion === "estrobo_golpe") intens = this._pulsoPorTira[idx] > 0.50 ? 1.0 : this._envPorTira[idx] * 0.20;
       else if (reaccion === "pico_retenido") intens = this._picoRetenidoTira[idx];
       else if (reaccion === "respiracion_banda") {
-        const ondaR = 0.25 + 0.75 * ((Math.sin(ahora * 0.003 + idx * 0.9) + 1) / 2);
-        intens = Math.min(1, ondaR * (0.35 + this._envPorTira[idx] * 0.9));
+        const ondaR = 0.28 + 0.72 * ((Math.sin(ahora * 0.003 + idx * 0.9) + 1) / 2);
+        intens = Math.min(1, ondaR * (0.38 + this._envPorTira[idx] * 0.85));
       } else if (reaccion === "doble_destello") {
         const dtT = ahora - this._ultimoGolpeTiraMs[idx];
-        intens = (dtT < 65 || (dtT >= 115 && dtT < 180)) ? 1.0 : 0.0;
+        intens = (puertaGlobal && (dtT < 75 || (dtT >= 115 && dtT < 190))) ? 1.0 : this._envPorTira[idx] * 0.30;
       } else if (reaccion === "flujo_ataque") {
-        intens = Math.min(1, (bandas.flujo || 0) * 1.35 * gan);
-      } else intens = Math.max(this._pulsoPorTira[idx] * 0.9, this._envPorTira[idx]);
+        intens = Math.min(1, Math.max((bandas.flujo || 0) * 1.25, this._envPorTira[idx] * 0.65));
+      } else intens = Math.max(this._pulsoPorTira[idx] * 0.92, this._envPorTira[idx]);
 
-      const minB = Number(regla.min_brillo || 0) / 100;
+      if (this.autoDjActivo && puertaGlobal) {
+        intens = Math.max(intens, 0.16 * Math.max(nivelGlobal, this._envolvente, 0.35));
+      }
+
+      let minB = Number(regla.min_brillo || 0) / 100;
+      if (this.autoDjActivo && !puertaGlobal) minB = 0;
       const maxB = Number(regla.max_brillo ?? 100) / 100;
       let escala = minB + intens * Math.max(0, maxB - minB);
       if (escala < 0.015) escala = 0;

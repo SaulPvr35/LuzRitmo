@@ -155,6 +155,9 @@ class CapturadorAudioSistema:
         self._autodj_paso = 0
         self._autodj_revision = 0
         self._reglas_auto_dj = None
+        self._salidas_autodj_previas = None
+        self._bandas6_previas = [0.0] * 6
+        self._pico_por_tira = [0.35] * 6
         self._ventana_autodj_sub = []
         self._ventana_autodj_bajos = []
         self._ventana_autodj_medios = []
@@ -492,15 +495,17 @@ class CapturadorAudioSistema:
                     self.puerta_ruido = round(min(0.62, max(0.06, max_ruido + 0.08)), 2)
                     self.umbral_disparo = round(min(0.88, max(self.puerta_ruido + 0.16, 0.28)), 2)
 
-            # Puerta de ruido con histéresis
+            # Puerta de ruido con histéresis (usa energía global de la mezcla para no apagar en intros melódicos sin bajos)
+            nivel_presencia = max(nivel, medios_esc * 0.85, agudos_esc * 0.78)
             umbral_cierre = max(0.0, self.puerta_ruido - 0.03)
-            if nivel >= self.puerta_ruido:
+            if nivel_presencia >= self.puerta_ruido:
                 self._puerta_abierta = True
-            elif nivel < umbral_cierre:
+            elif nivel_presencia < umbral_cierre:
                 self._puerta_abierta = False
 
+            nivel_util = max(nivel, nivel_presencia * 0.65) if self.auto_dj_activo else nivel
             energia_lineal = (
-                min(1.0, max(0.0, (nivel - self.puerta_ruido) / max(0.15, 1.0 - self.puerta_ruido)))
+                min(1.0, max(0.0, (nivel_util - self.puerta_ruido) / max(0.15, 1.0 - self.puerta_ruido)))
                 if self._puerta_abierta
                 else 0.0
             )
@@ -513,14 +518,15 @@ class CapturadorAudioSistema:
             else:
                 energia_contraste = energia_lineal ** 2.0
 
-            # Nuevas métricas espectrales: flujo (ataque/onset) y centroide (brillo/timbre)
-            if self._espectro_previo is not None and len(self._espectro_previo) == len(espectro):
-                diff_pos = np.maximum(0.0, espectro - self._espectro_previo)
-                flujo_crudo = float(np.mean(diff_pos)) * 18.0 * factor_ganancia
-            else:
-                flujo_crudo = 0.0
+            # Nuevas métricas espectrales: flujo (ataque/onset) desde bandas log-dB y centroide (timbre/brillo)
+            bandas_crudo_6 = [b1, b2, b3, b4, b5, b6]
+            dif_bandas = sum(
+                max(0.0, bandas_crudo_6[i] - self._bandas6_previas[i]) for i in range(6)
+            )
+            self._bandas6_previas = bandas_crudo_6
+            flujo_crudo = (dif_bandas / 6.0) * 6.5 * factor_ganancia
             self._espectro_previo = espectro.copy()
-            flujo = max(0.0, min(1.0, flujo_crudo))
+            flujo = max(0.0, min(1.0, self._flujo_actual * 0.35 + flujo_crudo * 0.65))
             self._flujo_actual = flujo
 
             mascara_c = (frecuencias >= 40) & (frecuencias <= 12000)
@@ -614,15 +620,18 @@ class CapturadorAudioSistema:
             if es_golpe:
                 if self._ultimo_golpe_ms > 0:
                     delta_beat = ahora_ms - self._ultimo_golpe_ms
-                    if 260.0 <= delta_beat <= 1250.0:
+                    if 310.0 <= delta_beat <= 1250.0:
                         self._tiempos_golpes_ms.append(delta_beat)
                         if len(self._tiempos_golpes_ms) > 8:
                             self._tiempos_golpes_ms.pop(0)
                         if len(self._tiempos_golpes_ms) >= 3:
                             ordenados = sorted(self._tiempos_golpes_ms)
                             mediana = ordenados[len(ordenados) // 2]
-                            bpm_nuevo = max(55.0, min(195.0, 60000.0 / mediana))
-                            self._bpm_estimado = self._bpm_estimado * 0.7 + bpm_nuevo * 0.3
+                            bpm_nuevo = 60000.0 / mediana
+                            if bpm_nuevo > 172.0:
+                                bpm_nuevo *= 0.5
+                            bpm_nuevo = max(60.0, min(172.0, bpm_nuevo))
+                            self._bpm_estimado = self._bpm_estimado * 0.72 + bpm_nuevo * 0.28
 
                 self._ultimo_golpe_ms = ahora_ms
                 self._pulso_golpe = 1.0
@@ -676,7 +685,7 @@ class CapturadorAudioSistema:
                 "medios_bajos": b3 * factor_ganancia,
                 "medios": medios_esc,
                 "agudos": agudos_esc,
-                "todo": nivel,
+                "todo": max(nivel, medios_esc * 0.85, agudos_esc * 0.78),
                 "flujo": flujo,
                 "centroide": self._centroide_suavizado,
             }
@@ -875,187 +884,235 @@ class CapturadorAudioSistema:
 
         return tuple(0 if v < 3 else min(255, int(round(v))) for v in self._color_suavizado)
 
-    def _construir_reglas_auto_dj(self, perfil):
-        """Genera la personalización individual de las 6 tiras para cada uno de los 14 géneros/subgéneros."""
+    def _obtener_salidas_disponibles_autodj(self):
+        """Devuelve la lista ordenada de salidas (1..6) que el usuario dejó habilitadas manualmente."""
+        activas_efecto = set(self.motor_dmx.salidas_activas_efecto or [1, 2, 3, 4, 5, 6])
+        reglas_usuario = self.motor_dmx.configuracion.get("reglas_salidas", [])
+        disponibles = []
+        for idx in range(6):
+            num_s = idx + 1
+            if num_s not in activas_efecto:
+                continue
+            regla_u = reglas_usuario[idx] if idx < len(reglas_usuario) else {}
+            if regla_u.get("activa", True):
+                disponibles.append(num_s)
+        return disponibles or [1]
+
+    def _construir_reglas_auto_dj(self, perfil, salidas_disponibles=None):
+        """Adapta la coreografía del género dinámicamente SOLO a las tiras habilitadas por el usuario."""
         colores_eq = ["#ff0044", "#ff6a00", "#ffdd00", "#00e676", "#00ccff", "#7b2cff"]
+        disp = list(salidas_disponibles or self._obtener_salidas_disponibles_autodj())
 
-        def regla(i, grupo, banda, modo_color, reaccion, color=None, blanco=0, min_b=0, max_b=100):
-            return {
-                "salida": i + 1,
-                "activa": True,
-                "grupo": grupo,
-                "color": color or colores_eq[i],
-                "blanco": blanco,
-                "modo_color": modo_color,
-                "banda": banda,
-                "reaccion": reaccion,
-                "min_brillo": min_b,
-                "max_brillo": max_b,
-                "ganancia": 1.0,
-            }
-
-        if perfil == "Dubstep / Bass Heavy":
-            return [
-                regla(0, "A", "sub_bajos", "aleatorio_al_encender", "pico_retenido", "#b400ff", 40),
-                regla(1, "A", "bajos", "aleatorio_al_encender", "doble_destello", "#00ff88", 60),
-                regla(2, "B", "medios_bajos", "cambia_golpe", "flujo_ataque", "#ff0088", 0),
-                regla(3, "B", "medios", "cambia_golpe", "flujo_ataque", "#00e5ff", 0),
-                regla(4, "C", "agudos", "aleatorio_al_encender", "estrobo_golpe", "#ffffff", 240),
-                regla(5, "C", "agudos", "aleatorio_al_encender", "estrobo_golpe", "#ffffff", 240),
-            ]
-        if perfil == "House / Deep House":
-            return [
-                regla(0, "A", "bajos", "cambia_al_encender", "pulso_golpe", "#ff0066"),
-                regla(1, "A", "bajos", "cambia_al_encender", "pulso_golpe", "#ff00cc"),
-                regla(2, "B", "bajos", "timbre_brillo", "invertido", "#2244ff", 0, 14, 90),
-                regla(3, "B", "bajos", "timbre_brillo", "invertido", "#00d4ff", 0, 14, 90),
-                regla(4, "C", "agudos", "cambia_golpe", "flujo_ataque", "#00ffaa", 120),
-                regla(5, "C", "medios", "arcoiris_banda", "respiracion_banda", "#aa44ff", 0, 10, 85),
-            ]
-        if perfil == "Techno / Hardstyle":
-            return [
-                regla(0, "A", "bajos", "cambia_golpe", "pulso_golpe", "#ff0033", 120),
-                regla(1, "A", "bajos", "cambia_golpe", "estrobo_golpe", "#ffffff", 230),
-                regla(2, "B", "bajos", "cambia_al_encender", "pulso_golpe", "#0055ff", 80),
-                regla(3, "B", "agudos", "cambia_golpe", "doble_destello", "#00ffff", 140),
-                regla(4, "C", "bajos", "cambia_al_encender", "pulso_golpe", "#ff0033", 120),
-                regla(5, "C", "agudos", "cambia_golpe", "estrobo_golpe", "#ffffff", 230),
-            ]
-        if perfil == "Drum & Bass / Jungle":
-            return [
-                regla(0, "A", "sub_bajos", "cambia_al_encender", "pico_retenido", "#8800ff"),
-                regla(1, "A", "bajos", "aleatorio_al_encender", "doble_destello", "#00ff66"),
-                regla(2, "B", "medios", "aleatorio_al_encender", "flujo_ataque", "#ff00aa"),
-                regla(3, "B", "medios_bajos", "aleatorio_al_encender", "flujo_ataque", "#00ccff"),
-                regla(4, "C", "agudos", "cambia_golpe", "doble_destello", "#ffdd00", 160),
-                regla(5, "C", "agudos", "cambia_golpe", "estrobo_golpe", "#ffffff", 200),
-            ]
-        if perfil == "Synthwave / Retrowave":
-            return [
-                regla(0, "A", "bajos", "color_fijo", "pulso_golpe", "#ff1493"),
-                regla(1, "A", "medios_bajos", "timbre_brillo", "respiracion_banda", "#9933ff", 0, 15, 92),
-                regla(2, "B", "medios", "timbre_brillo", "apagado_enciende", "#00e5ff", 0, 10, 95),
-                regla(3, "B", "medios", "arcoiris_banda", "apagado_enciende", "#ff44cc", 0, 10, 95),
-                regla(4, "C", "agudos", "timbre_brillo", "pico_retenido", "#00bfff"),
-                regla(5, "C", "bajos", "color_fijo", "pulso_golpe", "#ff1493"),
-            ]
-        if perfil == "Metal / Hard Rock":
-            return [
-                regla(0, "A", "bajos", "color_fijo", "pulso_golpe", "#ff0000", 40),
-                regla(1, "A", "medios_bajos", "cambia_golpe", "flujo_ataque", "#ff4400", 60),
-                regla(2, "B", "medios", "cambia_golpe", "doble_destello", "#ff7700", 90),
-                regla(3, "B", "medios", "cambia_golpe", "flujo_ataque", "#ff1100", 40),
-                regla(4, "C", "agudos", "color_fijo", "estrobo_golpe", "#ffffff", 240),
-                regla(5, "C", "todo", "cambia_golpe", "doble_destello", "#ffaa00", 180),
-            ]
-        if perfil == "Rock Alternativo / Indie":
-            bandas = ["sub_bajos", "bajos", "medios_bajos", "medios", "medios", "agudos"]
-            return [
-                regla(i, "A" if i < 2 else ("B" if i < 4 else "C"), bandas[i], "cambia_al_encender", "pulso_golpe" if i < 2 else "flujo_ataque", colores_eq[i])
-                for i in range(6)
-            ]
-        if perfil == "Reggaeton / Urbano":
-            return [
-                regla(0, "A", "sub_bajos", "cambia_al_encender", "pulso_golpe", "#ff0044"),
-                regla(1, "A", "bajos", "cambia_al_encender", "pulso_golpe", "#ff6600"),
-                regla(2, "B", "medios", "cambia_al_encender", "apagado_enciende", "#00e676"),
-                regla(3, "B", "medios", "cambia_al_encender", "apagado_enciende", "#ffdd00"),
-                regla(4, "C", "agudos", "aleatorio_al_encender", "doble_destello", "#00d4ff"),
-                regla(5, "C", "bajos", "cambia_golpe", "pulso_golpe", "#cc00ff"),
-            ]
-        if perfil == "Hip-Hop / Trap":
-            return [
-                regla(0, "A", "sub_bajos", "cambia_al_encender", "pico_retenido", "#aa00ff"),
-                regla(1, "A", "sub_bajos", "calido_frio", "pico_retenido", "#ff0055"),
-                regla(2, "B", "bajos", "cambia_al_encender", "pulso_golpe", "#ff4400"),
-                regla(3, "B", "medios", "timbre_brillo", "apagado_enciende", "#0099ff"),
-                regla(4, "C", "agudos", "aleatorio_al_encender", "estrobo_golpe", "#ffffff", 200),
-                regla(5, "C", "agudos", "cambia_golpe", "doble_destello", "#00ffff", 120),
-            ]
-        if perfil == "Latina / Salsa / Cumbia":
-            bandas = ["bajos", "medios_bajos", "medios", "medios", "agudos", "agudos"]
-            return [
-                regla(i, "A" if i < 2 else ("B" if i < 4 else "C"), bandas[i], "arcoiris_banda" if i % 2 == 0 else "cambia_al_encender", "flujo_ataque" if i >= 3 else "apagado_enciende", colores_eq[i])
-                for i in range(6)
-            ]
-        if perfil == "Jazz / Funk / Soul":
-            bandas = ["bajos", "medios_bajos", "medios", "medios", "agudos", "todo"]
-            return [
-                regla(i, "A" if i < 2 else ("B" if i < 4 else "C"), bandas[i], "timbre_brillo" if i % 2 == 0 else "calido_frio", "pico_retenido" if i < 3 else "respiracion_banda", colores_eq[i], 30, 10, 90)
-                for i in range(6)
-            ]
-        if perfil == "Acustica / Balada":
-            return [
-                regla(0, "A", "todo", "calido_frio", "respiracion_banda", "#ff8833", 90, 20, 75),
-                regla(1, "A", "medios", "calido_frio", "respiracion_banda", "#ffaa44", 70, 18, 80),
-                regla(2, "B", "medios", "timbre_brillo", "apagado_enciende", "#ffbb66", 60, 15, 85),
-                regla(3, "B", "medios", "timbre_brillo", "apagado_enciende", "#00ccff", 40, 15, 85),
-                regla(4, "C", "agudos", "calido_frio", "pico_retenido", "#66aaff", 30, 12, 75),
-                regla(5, "C", "todo", "calido_frio", "respiracion_banda", "#ff8833", 90, 20, 75),
-            ]
-        if perfil == "Chill / Lo-Fi / Ambient":
-            return [
-                regla(0, "A", "todo", "calido_frio", "respiracion_banda", "#0077ff", 40, 22, 68),
-                regla(1, "A", "bajos", "timbre_brillo", "respiracion_banda", "#00ccaa", 30, 18, 72),
-                regla(2, "B", "medios", "timbre_brillo", "respiracion_banda", "#3366ff", 20, 18, 75),
-                regla(3, "B", "medios", "arcoiris_banda", "respiracion_banda", "#8844ff", 20, 18, 75),
-                regla(4, "C", "agudos", "timbre_brillo", "pico_retenido", "#00e5ff", 20, 15, 70),
-                regla(5, "C", "todo", "calido_frio", "respiracion_banda", "#0077ff", 40, 22, 68),
-            ]
-        # Pop / Dance Pop
-        bandas = ["sub_bajos", "bajos", "medios_bajos", "medios", "agudos", "agudos"]
-        return [
-            regla(i, "A" if i < 2 else ("B" if i < 4 else "C"), bandas[i], "cambia_al_encender" if i < 4 else "timbre_brillo", "pulso_golpe" if i < 2 else ("apagado_enciende" if i < 4 else "flujo_ataque"), colores_eq[i])
-            for i in range(6)
+        # Roles ordenados por prioridad visual (los primeros siempre cubren bombo/bajos y energía completa)
+        roles_por_perfil = {
+            "Dubstep / Bass Heavy": [
+                ("bajos", "aleatorio_al_encender", "apagado_enciende", "#b400ff", 40, 6, 100),
+                ("sub_bajos", "cambia_al_encender", "pulso_golpe", "#00ff88", 60, 4, 100),
+                ("bajos", "cambia_golpe", "apagado_enciende", "#ff0088", 40, 8, 100),
+                ("medios_bajos", "aleatorio_al_encender", "apagado_enciende", "#00e5ff", 20, 8, 100),
+                ("todo", "cambia_al_encender", "doble_destello", "#ffffff", 180, 6, 100),
+                ("bajos", "aleatorio_al_encender", "pico_retenido", "#ff2255", 50, 8, 100),
+            ],
+            "House / Deep House": [
+                ("bajos", "cambia_al_encender", "apagado_enciende", "#ff0066", 0, 8, 100),
+                ("todo", "timbre_brillo", "invertido", "#2244ff", 0, 14, 92),
+                ("bajos", "cambia_al_encender", "pulso_golpe", "#ff00cc", 0, 6, 100),
+                ("medios", "timbre_brillo", "apagado_enciende", "#00d4ff", 0, 10, 95),
+                ("agudos", "cambia_golpe", "apagado_enciende", "#00ffaa", 90, 8, 95),
+                ("todo", "arcoiris_banda", "respiracion_banda", "#aa44ff", 0, 12, 90),
+            ],
+            "Techno / Hardstyle": [
+                ("bajos", "cambia_golpe", "apagado_enciende", "#ff0033", 100, 4, 100),
+                ("bajos", "cambia_al_encender", "pulso_golpe", "#0055ff", 140, 4, 100),
+                ("todo", "cambia_golpe", "doble_destello", "#ffffff", 200, 4, 100),
+                ("bajos", "cambia_al_encender", "apagado_enciende", "#00ffff", 80, 4, 100),
+                ("medios_bajos", "cambia_golpe", "apagado_enciende", "#ff0033", 80, 4, 100),
+                ("todo", "cambia_golpe", "estrobo_golpe", "#ffffff", 220, 4, 100),
+            ],
+            "Drum & Bass / Jungle": [
+                ("bajos", "aleatorio_al_encender", "apagado_enciende", "#8800ff", 20, 8, 100),
+                ("todo", "aleatorio_al_encender", "doble_destello", "#00ff66", 60, 8, 100),
+                ("sub_bajos", "cambia_al_encender", "pico_retenido", "#ff00aa", 0, 6, 100),
+                ("medios", "aleatorio_al_encender", "apagado_enciende", "#00ccff", 20, 8, 100),
+                ("agudos", "cambia_golpe", "apagado_enciende", "#ffdd00", 120, 6, 100),
+                ("bajos", "cambia_golpe", "pulso_golpe", "#ffffff", 140, 6, 100),
+            ],
+            "Synthwave / Retrowave": [
+                ("bajos", "cambia_al_encender", "apagado_enciende", "#ff1493", 0, 14, 100),
+                ("medios", "timbre_brillo", "respiracion_banda", "#00e5ff", 0, 16, 95),
+                ("todo", "timbre_brillo", "apagado_enciende", "#9933ff", 0, 14, 95),
+                ("medios_bajos", "arcoiris_banda", "apagado_enciende", "#ff44cc", 0, 12, 95),
+                ("agudos", "timbre_brillo", "pico_retenido", "#00bfff", 0, 12, 95),
+                ("bajos", "cambia_al_encender", "respiracion_banda", "#ff1493", 0, 14, 100),
+            ],
+            "Metal / Hard Rock": [
+                ("bajos", "cambia_golpe", "apagado_enciende", "#ff0000", 40, 8, 100),
+                ("todo", "cambia_golpe", "apagado_enciende", "#ff4400", 80, 8, 100),
+                ("medios", "cambia_golpe", "doble_destello", "#ff7700", 90, 6, 100),
+                ("medios_bajos", "cambia_al_encender", "apagado_enciende", "#ff1100", 40, 8, 100),
+                ("agudos", "cambia_golpe", "apagado_enciende", "#ffffff", 200, 6, 100),
+                ("bajos", "cambia_golpe", "pulso_golpe", "#ffaa00", 120, 6, 100),
+            ],
+            "Rock Alternativo / Indie": [
+                ("bajos", "cambia_al_encender", "apagado_enciende", "#ff2233", 0, 10, 100),
+                ("medios", "cambia_al_encender", "apagado_enciende", "#ff7700", 0, 10, 100),
+                ("todo", "cambia_golpe", "apagado_enciende", "#ffdd00", 0, 10, 100),
+                ("medios_bajos", "cambia_al_encender", "pico_retenido", "#00e676", 0, 10, 100),
+                ("agudos", "timbre_brillo", "apagado_enciende", "#00ccff", 0, 10, 100),
+                ("bajos", "cambia_al_encender", "pulso_golpe", "#7b2cff", 0, 8, 100),
+            ],
+            "Reggaeton / Urbano": [
+                ("bajos", "cambia_al_encender", "apagado_enciende", "#ff0044", 0, 8, 100),
+                ("sub_bajos", "cambia_al_encender", "pulso_golpe", "#ff6600", 0, 6, 100),
+                ("medios", "cambia_al_encender", "apagado_enciende", "#00e676", 0, 10, 100),
+                ("todo", "cambia_al_encender", "apagado_enciende", "#ffdd00", 0, 10, 100),
+                ("agudos", "aleatorio_al_encender", "apagado_enciende", "#00d4ff", 0, 8, 100),
+                ("bajos", "cambia_golpe", "apagado_enciende", "#cc00ff", 0, 8, 100),
+            ],
+            "Hip-Hop / Trap": [
+                ("sub_bajos", "cambia_al_encender", "pico_retenido", "#aa00ff", 0, 8, 100),
+                ("bajos", "cambia_al_encender", "apagado_enciende", "#ff0055", 0, 8, 100),
+                ("todo", "calido_frio", "apagado_enciende", "#ff4400", 0, 8, 100),
+                ("medios", "timbre_brillo", "apagado_enciende", "#0099ff", 0, 8, 100),
+                ("agudos", "aleatorio_al_encender", "doble_destello", "#ffffff", 160, 6, 100),
+                ("bajos", "cambia_golpe", "pulso_golpe", "#00ffff", 80, 6, 100),
+            ],
+            "Latina / Salsa / Cumbia": [
+                ("bajos", "cambia_al_encender", "apagado_enciende", "#ff3300", 0, 12, 100),
+                ("medios", "arcoiris_banda", "apagado_enciende", "#ffbb00", 0, 12, 100),
+                ("todo", "cambia_al_encender", "apagado_enciende", "#00e676", 0, 12, 100),
+                ("medios_bajos", "arcoiris_banda", "apagado_enciende", "#00d4ff", 0, 12, 100),
+                ("agudos", "cambia_golpe", "apagado_enciende", "#ff0088", 40, 10, 100),
+                ("todo", "arcoiris_banda", "pico_retenido", "#7b2cff", 0, 12, 100),
+            ],
+            "Jazz / Funk / Soul": [
+                ("bajos", "timbre_brillo", "pico_retenido", "#ff7700", 30, 14, 92),
+                ("medios", "calido_frio", "apagado_enciende", "#ffaa22", 30, 14, 95),
+                ("todo", "timbre_brillo", "respiracion_banda", "#00ccaa", 20, 14, 90),
+                ("medios_bajos", "calido_frio", "pico_retenido", "#ff4466", 20, 12, 92),
+                ("agudos", "timbre_brillo", "apagado_enciende", "#44aaff", 20, 12, 90),
+                ("todo", "calido_frio", "respiracion_banda", "#ff8822", 30, 14, 90),
+            ],
+            "Acustica / Balada": [
+                ("todo", "calido_frio", "respiracion_banda", "#ff8833", 90, 22, 82),
+                ("medios", "calido_frio", "apagado_enciende", "#ffaa44", 70, 20, 86),
+                ("todo", "timbre_brillo", "respiracion_banda", "#ffbb66", 60, 18, 86),
+                ("medios", "timbre_brillo", "apagado_enciende", "#00ccff", 40, 18, 86),
+                ("agudos", "calido_frio", "pico_retenido", "#66aaff", 30, 16, 80),
+                ("todo", "calido_frio", "respiracion_banda", "#ff8833", 90, 22, 82),
+            ],
+            "Chill / Lo-Fi / Ambient": [
+                ("todo", "calido_frio", "respiracion_banda", "#0077ff", 40, 24, 76),
+                ("bajos", "timbre_brillo", "respiracion_banda", "#00ccaa", 30, 20, 78),
+                ("medios", "timbre_brillo", "respiracion_banda", "#3366ff", 20, 20, 80),
+                ("todo", "arcoiris_banda", "respiracion_banda", "#8844ff", 20, 20, 80),
+                ("agudos", "timbre_brillo", "pico_retenido", "#00e5ff", 20, 18, 76),
+                ("todo", "calido_frio", "respiracion_banda", "#0077ff", 40, 24, 76),
+            ],
+        }
+        roles_default = [
+            ("bajos", "cambia_al_encender", "apagado_enciende", "#ff0044", 0, 10, 100),
+            ("todo", "cambia_al_encender", "apagado_enciende", "#ff6a00", 0, 10, 100),
+            ("medios", "cambia_al_encender", "apagado_enciende", "#ffdd00", 0, 10, 100),
+            ("medios_bajos", "timbre_brillo", "apagado_enciende", "#00e676", 0, 10, 100),
+            ("agudos", "cambia_golpe", "apagado_enciende", "#00ccff", 40, 8, 100),
+            ("bajos", "cambia_al_encender", "pulso_golpe", "#7b2cff", 0, 8, 100),
         ]
+        roles = roles_por_perfil.get(perfil, roles_default)
+
+        resultado = []
+        pos_activa = 0
+        for idx in range(6):
+            num_s = idx + 1
+            if num_s in disp:
+                banda, modo_col, reaccion, color, blanco, min_b, max_b = roles[pos_activa % len(roles)]
+                # Si el usuario solo tiene 1 tira activa, forzar reaccion con toda la mezcla/bajos para que nunca quede muerta
+                if len(disp) == 1:
+                    banda = "bajos" if perfil in ("Dubstep / Bass Heavy", "Techno / Hardstyle", "Reggaeton / Urbano", "Hip-Hop / Trap") else "todo"
+                    reaccion = "apagado_enciende"
+                grupo = "A" if pos_activa < 2 else ("B" if pos_activa < 4 else "C")
+                resultado.append({
+                    "salida": num_s,
+                    "activa": True,
+                    "grupo": grupo,
+                    "color": color or colores_eq[idx],
+                    "blanco": blanco,
+                    "modo_color": modo_col,
+                    "banda": banda,
+                    "reaccion": reaccion,
+                    "min_brillo": min_b,
+                    "max_brillo": max_b,
+                    "ganancia": 1.15,
+                })
+                pos_activa += 1
+            else:
+                resultado.append({
+                    "salida": num_s,
+                    "activa": False,
+                    "grupo": "A" if idx < 2 else ("B" if idx < 4 else "C"),
+                    "color": colores_eq[idx],
+                    "blanco": 0,
+                    "modo_color": "color_fijo",
+                    "banda": "bajos",
+                    "reaccion": "apagado_enciende",
+                    "min_brillo": 0,
+                    "max_brillo": 100,
+                    "ganancia": 1.0,
+                })
+        return resultado
 
     def _clasificar_genero_auto_dj(self, bpm, m_sub, m_b, m_m, m_a, m_c, m_en, m_f, m_pl, var_c, es_drop):
         """Clasifica el audio sostenido en 14 géneros y subgéneros musicales."""
-        if m_en < 0.28 or (bpm < 86.0 and m_f < 0.14 and m_b < 0.30):
+        if m_en < 0.25 or (bpm < 84.0 and m_f < 0.14 and m_b < 0.28):
             return "Chill / Lo-Fi / Ambient"
-        if m_en < 0.42 and m_m > m_b * 1.15 and m_f < 0.20:
+        if m_en < 0.40 and m_m > m_b * 1.15 and m_f < 0.20:
             return "Acustica / Balada"
-        if bpm >= 156.0 or (bpm >= 146.0 and m_f > 0.32 and m_a > 0.34):
-            return "Drum & Bass / Jungle"
-        if (es_drop and m_sub > 0.48) or (m_sub > 0.54 and m_f > 0.28 and (130.0 <= bpm <= 156.0 or bpm <= 78.0)):
+        # Dubstep / Bass Heavy (ej. Skrillex): bajos/sub muy dominantes sobre medios/agudos, drops o 130-155 / 68-78 BPM
+        if (
+            (es_drop and (m_b > 0.42 or m_sub > 0.40))
+            or (m_b > 0.36 and m_b > m_m * 1.24 and (bpm >= 126.0 or bpm <= 78.0))
+            or (m_sub > 0.46 and m_f > 0.24)
+        ):
             return "Dubstep / Bass Heavy"
-        if m_pl > 0.44 and m_en > 0.52 and m_m > 0.42 and m_f > 0.26:
+        if bpm >= 158.0 and m_f > 0.28 and m_a > 0.30:
+            return "Drum & Bass / Jungle"
+        if m_pl > 0.44 and m_en > 0.50 and m_m > 0.40 and m_f > 0.24:
             return "Metal / Hard Rock"
-        if bpm >= 130.0 and m_b >= 0.38 and m_en >= 0.48:
+        if bpm >= 130.0 and m_b >= 0.36 and m_en >= 0.46:
             return "Techno / Hardstyle"
-        if 116.0 <= bpm < 130.0 and m_b >= 0.36 and m_pl < 0.42:
+        if 116.0 <= bpm < 130.0 and m_b >= 0.34 and m_pl < 0.42:
             return "House / Deep House"
-        if m_sub > m_m * 1.25 and m_a >= 0.28 and (bpm < 90.0 or bpm >= 128.0):
+        if m_sub > m_m * 1.20 and m_a >= 0.25 and (bpm < 90.0 or bpm >= 128.0):
             return "Hip-Hop / Trap"
-        if 86.0 <= bpm <= 106.0 and m_b >= 0.36 and m_m >= 0.26:
+        if 86.0 <= bpm <= 106.0 and m_b >= 0.34 and m_m >= 0.24:
             return "Reggaeton / Urbano"
         if var_c > 0.042 and 82.0 <= bpm <= 122.0 and m_m >= 0.32 and m_pl < 0.38:
             return "Jazz / Funk / Soul"
-        if 96.0 <= bpm <= 122.0 and m_c > 0.44 and m_f < 0.22 and m_en >= 0.36:
+        if 96.0 <= bpm <= 122.0 and m_c > 0.44 and m_f < 0.22 and m_en >= 0.34:
             return "Synthwave / Retrowave"
-        if (m_m + m_a) > m_b * 1.45 and m_f > 0.24 and 94.0 <= bpm <= 126.0:
+        if (m_m + m_a) > m_b * 1.45 and m_f > 0.22 and 94.0 <= bpm <= 126.0:
             return "Latina / Salsa / Cumbia"
-        if m_m >= 0.36 and m_f > 0.22 and m_pl >= 0.30:
+        if m_m >= 0.34 and m_f > 0.20 and m_pl >= 0.28:
             return "Rock Alternativo / Indie"
         return "Pop / Dance Pop"
 
     def _aplicar_perfil_auto_dj(self, perfil, bpm):
-        """Aplica la receta completa de DSP, luces y 6 tiras para el género seleccionado."""
+        """Aplica la receta completa de DSP, luces y las tiras disponibles para el género seleccionado."""
         recetas = {
-            "Dubstep / Bass Heavy": ("pulso_doble", "rave", "solo_bajos", "drop_musical", "agresiva", "personalizado_por_tira", 0.46, 0.70, 170, 0, True),
-            "House / Deep House": ("sidechain_inverso", "vaporwave", "solo_bajos", "cada_2_golpes", "dinamica", "personalizado_por_tira", 0.40, 0.78, 220, 5, True),
-            "Techno / Hardstyle": ("estrobo_beat", "neon", "solo_bajos", "golpe_beat", "agresiva", "pares_impares", 0.46, 0.72, 180, 0, True),
-            "Drum & Bass / Jungle": ("ataque_espectral", "rave", "todas", "flujo_espectral", "agresiva", "personalizado_por_tira", 0.42, 0.70, 160, 0, True),
-            "Synthwave / Retrowave": ("psicodelico", "vaporwave", "musical", "cada_4_golpes", "dinamica", "personalizado_por_tira", 0.38, 0.85, 300, 12, False),
-            "Metal / Hard Rock": ("fuego_musical", "fuego", "todas", "flujo_espectral", "agresiva", "personalizado_por_tira", 0.48, 0.74, 180, 0, True),
-            "Rock Alternativo / Indie": ("espectro", "fuego", "musical", "flujo_espectral", "dinamica", "personalizado_por_tira", 0.42, 0.80, 240, 5, False),
-            "Reggaeton / Urbano": ("apagado_cambia", "tropical", "solo_bajos", "golpe_beat", "agresiva", "personalizado_por_tira", 0.42, 0.76, 240, 0, False),
-            "Hip-Hop / Trap": ("solo_bombo", "neon", "solo_bajos", "pico_agudos", "agresiva", "personalizado_por_tira", 0.42, 0.75, 250, 0, False),
-            "Pop / Dance Pop": ("club", "arcoiris", "musical", "cada_2_golpes", "dinamica", "personalizado_por_tira", 0.40, 0.80, 240, 5, False),
-            "Latina / Salsa / Cumbia": ("arcoiris_ritmo", "tropical", "voz_agudos", "flujo_espectral", "dinamica", "intercalado_1a1", 0.40, 0.80, 230, 8, False),
-            "Jazz / Funk / Soul": ("timbre_color", "fuego", "musical", "cambio_brillo", "dinamica", "personalizado_por_tira", 0.36, 0.85, 320, 12, False),
-            "Acustica / Balada": ("vela_ambiente", "oceano", "voz_agudos", "pico_vocal", "logaritmica", "personalizado_por_tira", 0.34, 0.89, 400, 20, False),
-            "Chill / Lo-Fi / Ambient": ("onda_chill", "oceano", "musical", "cambio_brillo", "logaritmica", "uniforme", 0.32, 0.92, 460, 25, False),
+            "Dubstep / Bass Heavy": ("apagado_cambia", "rave", "solo_bajos", "golpe_beat", "dinamica", "personalizado_por_tira", 0.36, 0.78, 200, 8, True),
+            "House / Deep House": ("sidechain_inverso", "vaporwave", "solo_bajos", "cada_2_golpes", "dinamica", "personalizado_por_tira", 0.38, 0.80, 220, 8, True),
+            "Techno / Hardstyle": ("apagado_cambia", "neon", "solo_bajos", "golpe_beat", "agresiva", "personalizado_por_tira", 0.40, 0.76, 190, 5, True),
+            "Drum & Bass / Jungle": ("apagado_cambia", "rave", "todas", "golpe_beat", "dinamica", "personalizado_por_tira", 0.38, 0.76, 180, 8, True),
+            "Synthwave / Retrowave": ("psicodelico", "vaporwave", "musical", "cada_4_golpes", "dinamica", "personalizado_por_tira", 0.36, 0.85, 300, 14, False),
+            "Metal / Hard Rock": ("fuego_musical", "fuego", "todas", "flujo_espectral", "dinamica", "personalizado_por_tira", 0.42, 0.78, 190, 8, True),
+            "Rock Alternativo / Indie": ("espectro", "fuego", "musical", "flujo_espectral", "dinamica", "personalizado_por_tira", 0.38, 0.82, 240, 10, False),
+            "Reggaeton / Urbano": ("apagado_cambia", "tropical", "solo_bajos", "golpe_beat", "dinamica", "personalizado_por_tira", 0.38, 0.78, 230, 8, False),
+            "Hip-Hop / Trap": ("solo_bombo", "neon", "solo_bajos", "golpe_beat", "dinamica", "personalizado_por_tira", 0.38, 0.78, 240, 8, False),
+            "Pop / Dance Pop": ("club", "arcoiris", "musical", "cada_2_golpes", "dinamica", "personalizado_por_tira", 0.38, 0.82, 240, 10, False),
+            "Latina / Salsa / Cumbia": ("arcoiris_ritmo", "tropical", "voz_agudos", "flujo_espectral", "dinamica", "personalizado_por_tira", 0.38, 0.82, 230, 12, False),
+            "Jazz / Funk / Soul": ("timbre_color", "fuego", "musical", "cambio_brillo", "dinamica", "personalizado_por_tira", 0.35, 0.86, 320, 14, False),
+            "Acustica / Balada": ("vela_ambiente", "oceano", "voz_agudos", "pico_vocal", "logaritmica", "personalizado_por_tira", 0.32, 0.89, 400, 20, False),
+            "Chill / Lo-Fi / Ambient": ("onda_chill", "oceano", "musical", "cambio_brillo", "logaritmica", "personalizado_por_tira", 0.30, 0.92, 460, 24, False),
         }
         r = recetas.get(perfil, recetas["Pop / Dance Pop"])
         (
@@ -1073,14 +1130,16 @@ class CapturadorAudioSistema:
         ) = r
         self.agc_activo = True
         self.invertir_reaccion = False
+        salidas_disp = self._obtener_salidas_disponibles_autodj()
+        self._salidas_autodj_previas = tuple(salidas_disp)
         self._autodj_perfil = perfil
         self._autodj_candidato = ""
         self._autodj_votos = 0
-        self._reglas_auto_dj = self._construir_reglas_auto_dj(perfil)
+        self._reglas_auto_dj = self._construir_reglas_auto_dj(perfil, salidas_disp)
         self._autodj_revision += 1
         self._autodj_detalle = (
             f"{self.modo_reactivo} | {self.paleta_activa} | {self.filtro_frecuencia} | "
-            f"{self.criterio_disparo} | {self.distribucion_salidas} | {int(round(bpm))} BPM"
+            f"{len(salidas_disp)} tiras | {int(round(bpm))} BPM"
         )
 
     def _evaluar_auto_dj(self, ahora_ms, sub_b, bajos, medios, agudos, centroide, nivel, flujo, planitud, puerta_abierta, es_drop):
@@ -1124,6 +1183,13 @@ class CapturadorAudioSistema:
             self._ventana_autodj_energia.pop(0)
             self._ventana_autodj_flujo.pop(0)
             self._ventana_autodj_planitud.pop(0)
+
+        # Si el usuario encendió o apagó manualmente tiras, reacomodar Auto-DJ al instante sin cambiar de género
+        salidas_ahora = tuple(self._obtener_salidas_disponibles_autodj())
+        if self._autodj_perfil != "Manual" and self._salidas_autodj_previas is not None and salidas_ahora != self._salidas_autodj_previas:
+            self._salidas_autodj_previas = salidas_ahora
+            self._reglas_auto_dj = self._construir_reglas_auto_dj(self._autodj_perfil, salidas_ahora)
+            self._autodj_revision += 1
 
         # Actualizar cuenta regresiva de estabilidad
         if self._ultimo_cambio_perfil_ms > 0.0 and not self._cambio_cancion_pendiente:
@@ -1200,28 +1266,41 @@ class CapturadorAudioSistema:
             )
             paleta = self._obtener_paleta()
             mapa = {}
+            nivel_global = bandas_dict.get("todo", 0.0)
+            bajos_global = bandas_dict.get("bajos", 0.0)
             for idx in range(6):
                 num_s = idx + 1
                 regla = reglas[idx] if idx < len(reglas) else {}
-                if not regla.get("activa", True):
+                if (num_s not in salidas) or (not regla.get("activa", True)):
                     mapa[num_s] = [0, 0, 0, 0]
                     continue
 
                 banda_nom = regla.get("banda", "bajos")
                 gan_tira = float(regla.get("ganancia", 1.0))
-                val_crudo = min(1.0, bandas_dict.get(banda_nom, 0.0) * gan_tira)
+                val_banda = bandas_dict.get(banda_nom, 0.0) * gan_tira
 
-                abierta_tira = val_crudo >= self.puerta_ruido
+                # Auto-nivelación suave por banda: evita que 1 sola tira brille mientras las demás mueren
+                self._pico_por_tira[idx] = max(val_banda, self._pico_por_tira[idx] * 0.992, 0.24)
+                val_norm = min(1.0, (val_banda / self._pico_por_tira[idx]) * 0.88)
+                val_crudo = max(min(1.0, val_banda), val_norm * (0.65 if self._puerta_abierta else 0.0))
+
+                # En Auto-DJ, mezclar presencia musical global para que partes bajas/melódicas nunca dejen las tiras apagadas
+                if self.auto_dj_activo and self._puerta_abierta:
+                    val_crudo = max(val_crudo, nivel_global * 0.55, bajos_global * 0.45)
+
+                puerta_tira = self.puerta_ruido * (0.42 if self._puerta_abierta else 1.0)
+                abierta_tira = val_crudo >= puerta_tira
                 en_tira = (
-                    ((val_crudo - self.puerta_ruido) / max(0.15, 1.0 - self.puerta_ruido)) ** 1.9
+                    min(1.0, max(0.0, (val_crudo - puerta_tira) / max(0.15, 1.0 - puerta_tira))) ** 1.35
                     if abierta_tira
                     else 0.0
                 )
 
+                umbral_tira = max(puerta_tira + 0.12, self.umbral_disparo * 0.85)
                 golpe_tira = False
                 if (
                     abierta_tira
-                    and val_crudo >= self.umbral_disparo
+                    and val_crudo >= umbral_tira
                     and (ahora_ms - self._ultimo_golpe_tira_ms[idx]) >= self.cooldown_cambio_ms
                 ):
                     golpe_tira = True
@@ -1249,25 +1328,36 @@ class CapturadorAudioSistema:
                 if reaccion == "fijo_brillo":
                     intensidad = 1.0
                 elif reaccion == "pulso_golpe":
-                    intensidad = self._pulso_por_tira[idx]
+                    intensidad = max(self._pulso_por_tira[idx], self._env_por_tira[idx] * 0.35)
                 elif reaccion == "invertido":
-                    intensidad = max(0.0, 1.0 - max(self._pulso_por_tira[idx], self._env_por_tira[idx]))
+                    intensidad = max(0.08, 1.0 - max(self._pulso_por_tira[idx], self._env_por_tira[idx]))
                 elif reaccion == "estrobo_golpe":
-                    intensidad = 1.0 if self._pulso_por_tira[idx] > 0.55 else 0.0
+                    intensidad = 1.0 if self._pulso_por_tira[idx] > 0.50 else self._env_por_tira[idx] * 0.20
                 elif reaccion == "pico_retenido":
                     intensidad = self._pico_retenido_tira[idx]
                 elif reaccion == "respiracion_banda":
-                    onda_r = 0.25 + 0.75 * ((math.sin(ahora_ms * 0.003 + idx * 0.9) + 1.0) / 2.0)
-                    intensidad = min(1.0, onda_r * (0.35 + self._env_por_tira[idx] * 0.9))
+                    onda_r = 0.28 + 0.72 * ((math.sin(ahora_ms * 0.003 + idx * 0.9) + 1.0) / 2.0)
+                    intensidad = min(1.0, onda_r * (0.38 + self._env_por_tira[idx] * 0.85))
                 elif reaccion == "doble_destello":
                     dt_t = ahora_ms - self._ultimo_golpe_tira_ms[idx]
-                    intensidad = 1.0 if (dt_t < 65 or (115 <= dt_t < 180)) else 0.0
+                    intensidad = (
+                        1.0
+                        if (self._puerta_abierta and (dt_t < 75 or (115 <= dt_t < 190)))
+                        else self._env_por_tira[idx] * 0.30
+                    )
                 elif reaccion == "flujo_ataque":
-                    intensidad = min(1.0, bandas_dict.get("flujo", 0.0) * 1.35 * gan_tira)
+                    intensidad = min(1.0, max(bandas_dict.get("flujo", 0.0) * 1.25, self._env_por_tira[idx] * 0.65))
                 else:
-                    intensidad = max(self._pulso_por_tira[idx] * 0.9, self._env_por_tira[idx])
+                    intensidad = max(self._pulso_por_tira[idx] * 0.92, self._env_por_tira[idx])
 
+                # Si hay música sonando suavemente (puerta abierta), mantener presencia viva mínima en Auto-DJ
+                if self.auto_dj_activo and self._puerta_abierta:
+                    intensidad = max(intensidad, 0.16 * max(nivel_global, self._envolvente, 0.35))
+
+                # En silencio real (puerta cerrada) con Auto-DJ, apagar limpio; con música suave, mantener presencia viva
                 min_b = float(regla.get("min_brillo", 0)) / 100.0
+                if self.auto_dj_activo and not self._puerta_abierta:
+                    min_b = 0.0
                 max_b = float(regla.get("max_brillo", 100)) / 100.0
                 escala = min_b + intensidad * max(0.0, max_b - min_b)
                 if escala < 0.015:
