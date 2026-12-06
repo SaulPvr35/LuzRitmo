@@ -1115,7 +1115,7 @@ class MotorAudioReactivo {
       ctx.fillRect(0, 0, ancho, alto);
       ctx.fillStyle = "#fff";
       ctx.font = "bold 14px Segoe UI, sans-serif";
-      ctx.fillText("🎯 CALIBRANDO RUIDO AMBIENTE... (Guarda silencio 2s)", 110, alto / 2);
+      ctx.fillText("CALIBRANDO RUIDO AMBIENTE... (Guarda silencio 2s)", 110, alto / 2);
     }
   }
 }

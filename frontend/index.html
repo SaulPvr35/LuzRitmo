@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LuzRitmo — Control DMX512 y Música</title>
-  <link rel="stylesheet" href="/css/estilos.css?v=11" />
+  <link rel="stylesheet" href="/css/estilos.css?v=12" />
 </head>
 <body>
   <div class="contenedor-app">
@@ -86,29 +86,30 @@
     <!-- BARRA DE PADS EN VIVO Y TAP TEMPO -->
     <div class="barra-vivo">
       <div class="grupo-vivo">
-        <button id="padFlashBlanco" class="btn-pad flash" title="Mantén presionado o pulsa tecla F">⚡ FLASH BLANCO [F]</button>
-        <button id="padEstroboVivo" class="btn-pad estrobo" title="Mantén presionado o pulsa tecla S">💥 ESTROBO [S]</button>
+        <button id="padFlashBlanco" class="btn-pad flash" title="Mantén presionado o pulsa tecla F">FLASH BLANCO [F]</button>
+        <button id="padEstroboVivo" class="btn-pad estrobo" title="Mantén presionado o pulsa tecla S">ESTROBO [S]</button>
       </div>
       <div class="grupo-bpm">
-        <button id="botonTapTempo" class="btn-pad tap" title="Pulsa al ritmo de la música o tecla T">🥁 TAP TEMPO [T]</button>
+        <button id="botonTapTempo" class="btn-pad tap" title="Pulsa al ritmo de la música o tecla T">TAP TEMPO [T]</button>
         <div class="caja-bpm">
           <input type="number" id="inputBpm" min="40" max="220" value="120" />
           <span>BPM</span>
         </div>
       </div>
       <div class="atajos-info">
-        Atajos: <kbd>Espacio</kbd> Blackout • <kbd>F</kbd> Flash • <kbd>S</kbd> Estrobo • <kbd>T</kbd> Tap • <kbd>1-5</kbd> Escenas
+        Atajos: <kbd>Espacio</kbd> Blackout · <kbd>F</kbd> Flash · <kbd>S</kbd> Estrobo · <kbd>T</kbd> Tap · <kbd>1-5</kbd> Escenas
       </div>
     </div>
 
     <!-- NAVEGACIÓN DE PESTAÑAS -->
     <nav class="barra-pestanas">
-      <button class="pestana activa" data-pestana="musica">🎵 Música + Luces</button>
-      <button class="pestana" data-pestana="rgbw">🎨 RGBW y Escenas</button>
+      <button class="pestana activa" data-pestana="defaults">Modos Default (12)</button>
+      <button class="pestana" data-pestana="musica">Musica + Luces</button>
       <button class="pestana" data-pestana="efectos">Efectos (28)</button>
-      <button class="pestana" data-pestana="secuencias">🎬 Secuencias</button>
-      <button class="pestana" data-pestana="consola24">🎚️ Consola 24CH</button>
-      <button class="pestana" data-pestana="config">⚙️ Configuración</button>
+      <button class="pestana" data-pestana="rgbw">RGBW y Escenas</button>
+      <button class="pestana" data-pestana="secuencias">Secuencias</button>
+      <button class="pestana" data-pestana="consola24">Consola 24CH</button>
+      <button class="pestana" data-pestana="config">Configuracion</button>
       <div class="separador-nav"></div>
       <div class="modo-badge" id="badgeModo">MODO: MANUAL</div>
       <button id="botonApagarTodo" class="btn-secundario">Apagar Canales</button>
@@ -116,30 +117,171 @@
 
     <!-- CONTENIDO PRINCIPAL -->
     <main class="area-contenido">
+      <!-- ==================== PESTAÑA 0: MODOS DEFAULT (1 CLIC) ==================== -->
+      <section id="pestana-defaults" class="panel-pestana activo">
+        <div class="tarjeta tarjeta-defaults-hero">
+          <div class="cabecera-defaults">
+            <div>
+              <h2>Modos Default — Listos en 1 Clic</h2>
+              <p class="ayuda-mini">Cada modo configura automaticamente colores, 6 salidas, velocidad, mezcla o parametros musicales de forma equilibrada y uniforme.</p>
+            </div>
+            <div class="acciones-defaults">
+              <button id="btnDefaultModoPrueba" class="btn-modo-prueba">Ver Simulador 6 Tiras</button>
+              <button id="btnDefaultAudioPC" class="btn-morado">Escuchar Spotify / PC</button>
+              <button id="btnDefaultDemoMusica" class="btn-secundario">Probar con Musica Demo</button>
+            </div>
+          </div>
+
+          <div class="seccion-defaults">
+            <div class="titulo-grupo-defaults">
+              <span class="tag-grupo sin-musica">SIN MUSICA</span>
+              <h3>Ambientes y Disenos Visuales (Funcionan al instante sin audio)</h3>
+            </div>
+            <div class="grid-defaults" id="gridDefaultsSinMusica">
+              <button class="tarjeta-default" data-default-modo="gamer_cyberpunk" data-preview="cascada_colores">
+                <div class="default-top">
+                  <strong>Gamer / Cyberpunk RGB</strong>
+                  <span class="badge-tipo sin-musica">SIN MUSICA</span>
+                </div>
+                <p>Cascada arcoiris en 6 tiras combinada con destellos de estrella suaves.</p>
+                <span class="default-meta">6 Tiras · Mezcla HTP · Maestro 95%</span>
+              </button>
+
+              <button class="tarjeta-default" data-default-modo="cine_relax" data-preview="vela_calida">
+                <div class="default-top">
+                  <strong>Cine / Relax Calido</strong>
+                  <span class="badge-tipo sin-musica">SIN MUSICA</span>
+                </div>
+                <p>Iluminacion calida organica estilo vela sin fatiga visual para ver peliculas.</p>
+                <span class="default-meta">6 Tiras · Vel. 28% · Maestro 70%</span>
+              </button>
+
+              <button class="tarjeta-default" data-default-modo="trabajo_blanco" data-preview="semaforo_suave">
+                <div class="default-top">
+                  <strong>Lectura / Estudio Blanco</strong>
+                  <span class="badge-tipo sin-musica">SIN MUSICA</span>
+                </div>
+                <p>Blanco neutro uniforme y estable en todas las salidas, cero parpadeos.</p>
+                <span class="default-meta">6 Tiras · Blanco Puro · Maestro 90%</span>
+              </button>
+
+              <button class="tarjeta-default" data-default-modo="aurora_nocturna" data-preview="aurora">
+                <div class="default-top">
+                  <strong>Aurora / Chill Nocturno</strong>
+                  <span class="badge-tipo sin-musica">SIN MUSICA</span>
+                </div>
+                <p>Ondas verdes, cian y violeta con respiracion desfasada por cada tira.</p>
+                <span class="default-meta">6 Tiras · Mezcla Suave · Maestro 80%</span>
+              </button>
+
+              <button class="tarjeta-default" data-default-modo="atardecer_lounge" data-preview="ola_calida_fria">
+                <div class="default-top">
+                  <strong>Atardecer / Lounge</strong>
+                  <span class="badge-tipo sin-musica">SIN MUSICA</span>
+                </div>
+                <p>Onda lenta viajera entre ambar calido y violeta recorriendo OUT 1-6.</p>
+                <span class="default-meta">6 Tiras · Vel. 36% · Maestro 85%</span>
+              </button>
+
+              <button class="tarjeta-default" data-default-modo="fiesta_auto_mix" data-preview="discoteca">
+                <div class="default-top">
+                  <strong>Fiesta Automatica (MIX)</strong>
+                  <span class="badge-tipo sin-musica">SIN MUSICA</span>
+                </div>
+                <p>Rota automaticamente efectos de fiesta cada 12s con transicion suave.</p>
+                <span class="default-meta">6 Tiras · MIX 12s + Estrellas</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="seccion-defaults">
+            <div class="titulo-grupo-defaults">
+              <span class="tag-grupo con-musica">CON MUSICA</span>
+              <h3>Perfiles Musicales Calibrados (Ajustan analizador, paleta y 6 tiras)</h3>
+            </div>
+            <div class="grid-defaults" id="gridDefaultsConMusica">
+              <button class="tarjeta-default" data-default-modo="musica_auto_dj" data-preview="arcoiris">
+                <div class="default-top">
+                  <strong>Auto-DJ Inteligente Total</strong>
+                  <span class="badge-tipo con-musica">CON MUSICA</span>
+                </div>
+                <p>Analiza BPM, energia, bajos y timbre de cada cancion y optimiza todo solo.</p>
+                <span class="default-meta">Auto-DJ ON · AGC · 6 Tiras</span>
+              </button>
+
+              <button class="tarjeta-default" data-default-modo="musica_fiesta_antro" data-preview="fiesta">
+                <div class="default-top">
+                  <strong>Fiesta / Antro Multibanda</strong>
+                  <span class="badge-tipo con-musica">CON MUSICA</span>
+                </div>
+                <p>Bajos en pulsos, medios dinamicos y agudos en estrobo con flash blanco.</p>
+                <span class="default-meta">Club · Neon · Contraste Agresivo</span>
+              </button>
+
+              <button class="tarjeta-default" data-default-modo="musica_ecualizador_6" data-preview="fijo_colores_propios">
+                <div class="default-top">
+                  <strong>Ecualizador 6 Tiras</strong>
+                  <span class="badge-tipo con-musica">CON MUSICA</span>
+                </div>
+                <p>Cada tira responde a su propia frecuencia y cambia de color al encender.</p>
+                <span class="default-meta">6 Bandas · Flujo Espectral · Arcoiris</span>
+              </button>
+
+              <button class="tarjeta-default" data-default-modo="musica_electronica_club" data-preview="vaporwave">
+                <div class="default-top">
+                  <strong>Electronica / Sidechain</strong>
+                  <span class="badge-tipo con-musica">CON MUSICA</span>
+                </div>
+                <p>Bombeo inverso sincronizado al bombo con cambios cada 2 golpes y vaporwave.</p>
+                <span class="default-meta">Sidechain · Cada 2 Golpes · Flash W</span>
+              </button>
+
+              <button class="tarjeta-default" data-default-modo="musica_chill_lofi" data-preview="oceano">
+                <div class="default-top">
+                  <strong>Chill / Lo-Fi Suave</strong>
+                  <span class="badge-tipo con-musica">CON MUSICA</span>
+                </div>
+                <p>Colores oceanicos suaves con brillo ambiental minimo y cambio por timbre.</p>
+                <span class="default-meta">Aurora · Caida 90% · Brillo Min 20</span>
+              </button>
+
+              <button class="tarjeta-default" data-default-modo="musica_timbre_espectral" data-preview="respiracion_desfasada">
+                <div class="default-top">
+                  <strong>Melodico / Timbre y Notas</strong>
+                  <span class="badge-tipo con-musica">CON MUSICA</span>
+                </div>
+                <p>Cambia de color por brillo musical y ataques de guitarra, piano o voz.</p>
+                <span class="default-meta">Centroide + Onset · 6 Tiras</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- ==================== PESTAÑA 1: MÚSICA + LUCES ==================== -->
-      <section id="pestana-musica" class="panel-pestana activo">
+      <section id="pestana-musica" class="panel-pestana">
         <div class="rejilla-musica">
           <!-- Columna Izquierda: Fuentes de Audio y Reproductor -->
           <div class="tarjeta">
-            <h2>1. Fuente de Música</h2>
+            <h2>1. Fuente de Musica</h2>
             <div class="fuentes-audio-botones">
               <button id="botonAudioSistema" class="btn-morado" title="Escucha directamente Spotify, YouTube, Apple Music, VLC o cualquier app de Windows con 1 clic">
-                🎧 Spotify / YouTube / PC (1 Clic)
+                Spotify / YouTube / PC (1 Clic)
               </button>
-              <button id="botonDetenerAudio" class="btn-peligro-suave" disabled>⏹ Detener Audio</button>
+              <button id="botonDetenerAudio" class="btn-peligro-suave" disabled>Detener Audio</button>
               <label class="btn-primario btn-cargar">
-                📂 Cargar MP3 / WAV
+                Cargar MP3 / WAV
                 <input type="file" id="inputArchivosAudio" accept="audio/*" multiple hidden />
               </label>
-              <button id="botonMicrofono" class="btn-acento">🎙️ Micrófono en Vivo</button>
+              <button id="botonMicrofono" class="btn-acento">Microfono en Vivo</button>
             </div>
 
             <!-- Selector de salida de audio Windows (WASAPI Loopback) -->
             <div class="subbloque" style="margin-top: 0; margin-bottom: 10px;">
               <div class="cabecera-mini">
-                <span>🔊 Salida de Windows (Spotify/YT):</span>
+                <span>Salida de Windows (Spotify / YouTube):</span>
                 <select id="selectorDispositivoSistema" class="select-oscuro mini" style="max-width: 240px;">
-                  <option value="">Automático (Bocinas activas)</option>
+                  <option value="">Automatico (Bocinas activas)</option>
                 </select>
               </div>
             </div>
@@ -147,16 +289,16 @@
             <!-- Reproductor Local con Drag & Drop -->
             <div class="reproductor-caja" id="zonaDropAudio">
               <div class="info-pista">
-                <span id="nombrePistaActual">Arrastra aquí tus MP3/WAV o haz clic en Cargar</span>
+                <span id="nombrePistaActual">Arrastra aqui tus MP3/WAV o haz clic en Cargar</span>
                 <span id="tiempoPista">00:00 / 00:00</span>
               </div>
               <input type="range" id="barraProgresoAudio" min="0" max="100" value="0" step="0.1" />
               <div class="controles-reproductor">
-                <button id="btnAnteriorPista" class="btn-mini">⏮</button>
-                <button id="btnPlayPausa" class="btn-primario">▶ Reproducir</button>
-                <button id="btnSiguientePista" class="btn-mini">⏭</button>
+                <button id="btnAnteriorPista" class="btn-mini">Ant</button>
+                <button id="btnPlayPausa" class="btn-primario">Reproducir</button>
+                <button id="btnSiguientePista" class="btn-mini">Sig</button>
                 <div class="volumen-caja">
-                  <span>🔊</span>
+                  <span class="etiqueta-vol">VOL</span>
                   <input type="range" id="sliderVolumenAudio" min="0" max="100" value="85" />
                 </div>
               </div>
@@ -166,13 +308,13 @@
             <!-- Personalización de Paleta Musical -->
             <div class="subbloque">
               <div class="cabecera-mini">
-                <span>🎨 Paleta de Colores Musical:</span>
+                <span>Paleta de Colores Musical:</span>
                 <select id="selectorPaletaAudio" class="select-oscuro mini">
-                  <option value="neon">Neón Cyberpunk</option>
+                  <option value="neon">Neon Cyberpunk</option>
                   <option value="fuego">Fuego / Calido</option>
-                  <option value="oceano">Océano / Hielo</option>
+                  <option value="oceano">Oceano / Hielo</option>
                   <option value="rave">Rave Morado / Verde</option>
-                  <option value="arcoiris">Arcoíris Total</option>
+                  <option value="arcoiris">Arcoiris Total</option>
                   <option value="vaporwave">Vaporwave / Synthwave</option>
                   <option value="navidad">Festivo / Navidad</option>
                   <option value="tropical">Tropical / Verano</option>
@@ -190,7 +332,7 @@
             <!-- Color Fijo Propio por cada una de las 6 Tiras (OUT 1..6) -->
             <div class="subbloque">
               <div class="cabecera-mini">
-                <span>💡 Color Fijo por Tira (1 color por cada salida LED):</span>
+                <span>Color Propio por Tira (1 color por cada salida LED):</span>
               </div>
               <div class="fila-6-colores" id="barraColores6Tiras">
                 <label>OUT1 <input type="color" class="picker-color-tira" data-tira="0" value="#ff0033" /></label>
@@ -218,12 +360,12 @@
             <!-- Presets rápidos de calibración de audio -->
             <div class="barra-presets-audio">
               <button id="btnCalibrarRuido" class="btn-calibrar" title="Escucha 2 segundos el cuarto y ajusta la puerta de ruido automáticamente">
-                🎯 Calibrar Ruido (2s)
+                Calibrar Ruido (2s)
               </button>
-              <button class="btn-preset-audio" data-preset-audio="microfono">🏠 Micrófono</button>
-              <button class="btn-preset-audio" data-preset-audio="directo">🎧 MP3 / Spotify</button>
-              <button class="btn-preset-audio" data-preset-audio="fiesta">🎉 Fiesta Fuerte</button>
-              <button class="btn-preset-audio" data-preset-audio="aplausos">👏 Aplausos</button>
+              <button class="btn-preset-audio" data-preset-audio="microfono">Microfono</button>
+              <button class="btn-preset-audio" data-preset-audio="directo">MP3 / Spotify</button>
+              <button class="btn-preset-audio" data-preset-audio="fiesta">Fiesta Fuerte</button>
+              <button class="btn-preset-audio" data-preset-audio="aplausos">Aplausos</button>
             </div>
 
             <canvas id="canvasEspectro" width="600" height="150"></canvas>
@@ -273,59 +415,67 @@
               </div>
             </div>
 
-            <!-- 22 Modos Reactivos -->
+            <!-- 22 Modos Reactivos con filtro por categoria -->
             <div class="grupo-control">
-              <label class="etiqueta-bloque">Modo de Reaccion Luminica (22 modos — pasa el cursor para ver animacion):</label>
+              <div class="cabecera-filtro-inline">
+                <label class="etiqueta-bloque" style="margin-bottom:0;">Modo de Reaccion Luminica (22 modos):</label>
+                <div class="pills-filtro" id="filtroModosAudio">
+                  <button class="pill-filtro activo" data-filtro-modo="todos">Todos</button>
+                  <button class="pill-filtro" data-filtro-modo="ritmo">Ritmo / Golpe</button>
+                  <button class="pill-filtro" data-filtro-modo="espectral">Espectral / Timbre</button>
+                  <button class="pill-filtro" data-filtro-modo="ambiente">Ambiente / Chill</button>
+                </div>
+              </div>
               <div class="selector-modos-audio" id="selectorModosAudio">
-                <button class="chip-modo" data-modo-audio="apagado_enciende">Apagado -> Enciende</button>
-                <button class="chip-modo activo" data-modo-audio="apagado_cambia">Apagado -> Enciende y Cambia</button>
-                <button class="chip-modo" data-modo-audio="fijo_cambia_golpe">Fijo -> Cambia en Golpe</button>
-                <button class="chip-modo" data-modo-audio="solo_bombo">Solo Bombo / Bajos</button>
-                <button class="chip-modo" data-modo-audio="espectro">Espectro RGB + Beat</button>
-                <button class="chip-modo" data-modo-audio="timbre_color">Timbre -> Color (Centroide)</button>
-                <button class="chip-modo" data-modo-audio="ataque_espectral">Ataque Espectral (Onset)</button>
-                <button class="chip-modo" data-modo-audio="club">Club / Fiesta</button>
-                <button class="chip-modo" data-modo-audio="estrobo_beat">Estrobo en Golpes</button>
-                <button class="chip-modo" data-modo-audio="pulso_doble">Doble Destello (2x)</button>
-                <button class="chip-modo" data-modo-audio="sidechain_inverso">Bombeo Inverso (Sidechain)</button>
-                <button class="chip-modo" data-modo-audio="semaforo_volumen">Nivel Volumen (VU)</button>
-                <button class="chip-modo" data-modo-audio="energia">Pulso Calido</button>
-                <button class="chip-modo" data-modo-audio="fuego_musical">Fuego al Ritmo</button>
-                <button class="chip-modo" data-modo-audio="arcoiris_ritmo">Arcoiris Acelerado</button>
-                <button class="chip-modo" data-modo-audio="aurora_musical">Aurora Reactiva</button>
-                <button class="chip-modo" data-modo-audio="tormenta_musical">Tormenta / Relampagos</button>
-                <button class="chip-modo" data-modo-audio="psicodelico">Psicodelico / Neones</button>
-                <button class="chip-modo" data-modo-audio="dual_bajo_agudo">Dual Bajo / Agudo</button>
-                <button class="chip-modo" data-modo-audio="aplauso_switch">Switch por Aplauso</button>
-                <button class="chip-modo" data-modo-audio="vela_ambiente">Vela / Calido Suave</button>
-                <button class="chip-modo" data-modo-audio="onda_chill">Chill / Lo-Fi</button>
+                <button class="chip-modo" data-modo-audio="apagado_enciende" data-cat="ritmo">Apagado -> Enciende</button>
+                <button class="chip-modo activo" data-modo-audio="apagado_cambia" data-cat="ritmo">Apagado -> Enciende y Cambia</button>
+                <button class="chip-modo" data-modo-audio="fijo_cambia_golpe" data-cat="ritmo">Fijo -> Cambia en Golpe</button>
+                <button class="chip-modo" data-modo-audio="solo_bombo" data-cat="ritmo">Solo Bombo / Bajos</button>
+                <button class="chip-modo" data-modo-audio="espectro" data-cat="espectral">Espectro RGB + Beat</button>
+                <button class="chip-modo" data-modo-audio="timbre_color" data-cat="espectral">Timbre -> Color (Centroide)</button>
+                <button class="chip-modo" data-modo-audio="ataque_espectral" data-cat="espectral">Ataque Espectral (Onset)</button>
+                <button class="chip-modo" data-modo-audio="club" data-cat="ritmo">Club / Fiesta</button>
+                <button class="chip-modo" data-modo-audio="estrobo_beat" data-cat="ritmo">Estrobo en Golpes</button>
+                <button class="chip-modo" data-modo-audio="pulso_doble" data-cat="ritmo">Doble Destello (2x)</button>
+                <button class="chip-modo" data-modo-audio="sidechain_inverso" data-cat="ritmo">Bombeo Inverso (Sidechain)</button>
+                <button class="chip-modo" data-modo-audio="semaforo_volumen" data-cat="espectral">Nivel Volumen (VU)</button>
+                <button class="chip-modo" data-modo-audio="energia" data-cat="ambiente">Pulso Calido</button>
+                <button class="chip-modo" data-modo-audio="fuego_musical" data-cat="ambiente">Fuego al Ritmo</button>
+                <button class="chip-modo" data-modo-audio="arcoiris_ritmo" data-cat="espectral">Arcoiris Acelerado</button>
+                <button class="chip-modo" data-modo-audio="aurora_musical" data-cat="ambiente">Aurora Reactiva</button>
+                <button class="chip-modo" data-modo-audio="tormenta_musical" data-cat="ritmo">Tormenta / Relampagos</button>
+                <button class="chip-modo" data-modo-audio="psicodelico" data-cat="espectral">Psicodelico / Neones</button>
+                <button class="chip-modo" data-modo-audio="dual_bajo_agudo" data-cat="espectral">Dual Bajo / Agudo</button>
+                <button class="chip-modo" data-modo-audio="aplauso_switch" data-cat="ritmo">Switch por Aplauso</button>
+                <button class="chip-modo" data-modo-audio="vela_ambiente" data-cat="ambiente">Vela / Calido Suave</button>
+                <button class="chip-modo" data-modo-audio="onda_chill" data-cat="ambiente">Chill / Lo-Fi</button>
               </div>
             </div>
 
             <!-- Ajustes DSP finos -->
             <div class="rejilla-ajustes-audio">
               <div class="ajuste-slider">
-                <label>🟠 Puerta de Ruido (Silencio) <span id="valPuertaRuido">22%</span></label>
+                <label>Puerta de Ruido (Silencio) <span id="valPuertaRuido">22%</span></label>
                 <input type="range" id="sliderPuertaRuido" min="0" max="65" step="1" value="22" />
               </div>
               <div class="ajuste-slider">
-                <label>🟢 Umbral de Golpe / Cambio <span id="valUmbralDisparo">45%</span></label>
+                <label>Umbral de Golpe / Cambio <span id="valUmbralDisparo">45%</span></label>
                 <input type="range" id="sliderUmbralDisparo" min="10" max="90" step="1" value="45" />
               </div>
               <div class="ajuste-slider">
-                <label>🎚️ Ganancia de Entrada <span id="valGananciaEntrada">0.9x</span></label>
+                <label>Ganancia de Entrada <span id="valGananciaEntrada">0.9x</span></label>
                 <input type="range" id="sliderGananciaEntrada" min="0.3" max="3.0" step="0.1" value="0.9" />
               </div>
               <div class="ajuste-slider">
-                <label>⏱️ Caída / Apagado (Decay) <span id="valCaida">80%</span></label>
+                <label>Caida / Apagado (Decay) <span id="valCaida">80%</span></label>
                 <input type="range" id="sliderCaida" min="45" max="95" step="1" value="80" />
               </div>
               <div class="ajuste-slider">
-                <label>⏳ Espera entre Cambios <span id="valCooldown">260 ms</span></label>
+                <label>Espera entre Cambios <span id="valCooldown">260 ms</span></label>
                 <input type="range" id="sliderCooldown" min="100" max="1500" step="20" value="260" />
               </div>
               <div class="ajuste-slider">
-                <label>🌙 Brillo Mínimo Ambiental <span id="valBrilloMin">0</span></label>
+                <label>Brillo Minimo Ambiental <span id="valBrilloMin">0</span></label>
                 <input type="range" id="sliderBrilloMin" min="0" max="100" step="5" value="0" />
               </div>
             </div>
@@ -382,14 +532,14 @@
 
             <div class="grupo-salidas-inline">
               <div class="fila-dist">
-                <span>🔀 Intercalado / 6 Tiras:</span>
+                <span>Distribucion / 6 Tiras:</span>
                 <select id="selectorDistribucionAudio" class="select-oscuro mini">
-                  <option value="personalizado_por_tira" selected>🎛️ Personalizado por Tira / Grupos (Recomendado)</option>
+                  <option value="personalizado_por_tira" selected>Personalizado por Tira / Grupos (Recomendado)</option>
                   <option value="uniforme">Uniforme (Todas iguales)</option>
                   <option value="color_propio">Color Propio Fijo (Solo cambia intensidad)</option>
-                  <option value="intercalado_1a1">Intercalado 1→2→3→4→5→6 (Con color propio)</option>
+                  <option value="intercalado_1a1">Intercalado 1->2->3->4->5->6 (Con color propio)</option>
                   <option value="pares_impares">Alternar Impares (1-3-5) vs Pares (2-4-6)</option>
-                  <option value="ping_pong">Ping-Pong Ida y Vuelta (1→6→1)</option>
+                  <option value="ping_pong">Ping-Pong Ida y Vuelta (1->6->1)</option>
                   <option value="aleatorio_tira">Tira Aleatoria en cada golpe</option>
                   <option value="bandas_6">Ecualizador 6 Bandas (1 tira por frecuencia)</option>
                   <option value="vu_6_tiras">Barra de Volumen 6 Tiras (VU-Meter)</option>
@@ -521,7 +671,7 @@
             <h2>Escenas Guardadas (Teclas 1-5)</h2>
             <div class="formulario-escena">
               <input type="text" id="inputNombreEscena" placeholder="Nombre de la escena (ej. Ambiente Fiesta)" />
-              <button id="botonGuardarEscena" class="btn-primario">💾 Guardar Actual</button>
+              <button id="botonGuardarEscena" class="btn-primario">Guardar Actual</button>
             </div>
             <div id="gridEscenas" class="grid-escenas"></div>
           </div>
@@ -600,92 +750,102 @@
             </div>
           </div>
 
+          <div class="cabecera-filtro-inline" style="margin-bottom: 12px;">
+            <span class="ayuda-mini">Filtra por tipo de efecto — cada tarjeta muestra una vista previa animada de sus LEDs:</span>
+            <div class="pills-filtro" id="filtroEfectos">
+              <button class="pill-filtro activo" data-filtro-efecto="todos">Todos (28)</button>
+              <button class="pill-filtro" data-filtro-efecto="multitira">Multi-Tira (13)</button>
+              <button class="pill-filtro" data-filtro-efecto="fiesta">Fiesta / Ritmo (7)</button>
+              <button class="pill-filtro" data-filtro-efecto="ambiente">Ambiente / Chill (8)</button>
+            </div>
+          </div>
+
           <div class="grid-efectos" id="gridEfectos">
-            <button class="tarjeta-efecto" data-efecto="arcoiris">
-              <span class="icono-efecto">🌈</span><strong>Arcoíris Fluido</strong><small>Transición continua HSV</small>
+            <button class="tarjeta-efecto" data-efecto="arcoiris" data-cat="ambiente">
+              <strong>Arcoiris Fluido</strong><small>Transicion continua HSV</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="respiracion">
-              <span class="icono-efecto">🌬️</span><strong>Respiración Dual</strong><small>Usa color Primario y Secundario</small>
+            <button class="tarjeta-efecto" data-efecto="respiracion" data-cat="ambiente">
+              <strong>Respiracion Dual</strong><small>Usa color Primario y Secundario</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="estrobo">
-              <span class="icono-efecto">⚡</span><strong>Estrobo Color</strong><small>Destellos con color Primario</small>
+            <button class="tarjeta-efecto" data-efecto="estrobo" data-cat="fiesta">
+              <strong>Estrobo Color</strong><small>Destellos con color Primario</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="policia">
-              <span class="icono-efecto">🚨</span><strong>Baliza Policía</strong><small>Alternancia Rojo / Azul</small>
+            <button class="tarjeta-efecto" data-efecto="policia" data-cat="fiesta">
+              <strong>Baliza Policia</strong><small>Alternancia Rojo / Azul</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="fuego">
-              <span class="icono-efecto">🔥</span><strong>Fuego / Chimenea</strong><small>Parpadeo cálido orgánico</small>
+            <button class="tarjeta-efecto" data-efecto="fuego" data-cat="ambiente">
+              <strong>Fuego / Chimenea</strong><small>Parpadeo calido organico</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="oceano">
-              <span class="icono-efecto">🌊</span><strong>Océano Profundo</strong><small>Ondas azul y turquesa</small>
+            <button class="tarjeta-efecto" data-efecto="oceano" data-cat="ambiente">
+              <strong>Oceano Profundo</strong><small>Ondas azul y turquesa</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="aurora">
-              <span class="icono-efecto">🌌</span><strong>Aurora Boreal</strong><small>Verdes, cian y violeta suave</small>
+            <button class="tarjeta-efecto" data-efecto="aurora" data-cat="ambiente">
+              <strong>Aurora Boreal</strong><small>Verdes, cian y violeta suave</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="atardecer">
-              <span class="icono-efecto">🌇</span><strong>Atardecer</strong><small>Ámbar, naranja y magenta</small>
+            <button class="tarjeta-efecto" data-efecto="atardecer" data-cat="ambiente">
+              <strong>Atardecer</strong><small>Ambar, naranja y magenta</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="tormenta">
-              <span class="icono-efecto">⛈️</span><strong>Tormenta Eléctrica</strong><small>Cielo oscuro con relámpagos</small>
+            <button class="tarjeta-efecto" data-efecto="tormenta" data-cat="fiesta">
+              <strong>Tormenta Electrica</strong><small>Cielo oscuro con relampagos</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="latido">
-              <span class="icono-efecto">💓</span><strong>Latido (Heartbeat)</strong><small>Doble pulso con color Primario</small>
+            <button class="tarjeta-efecto" data-efecto="latido" data-cat="fiesta">
+              <strong>Latido (Heartbeat)</strong><small>Doble pulso con color Primario</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="persecucion">
-              <span class="icono-efecto">🏃</span><strong>Persecución (Chase)</strong><small>Recorre las salidas activas</small>
+            <button class="tarjeta-efecto" data-efecto="persecucion" data-cat="multitira">
+              <strong>Persecucion (Chase)</strong><small>Recorre las salidas activas</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="fiesta">
-              <span class="icono-efecto">🎉</span><strong>Fiesta Aleatoria</strong><small>Saltos de color neón</small>
+            <button class="tarjeta-efecto" data-efecto="fiesta" data-cat="fiesta">
+              <strong>Fiesta Aleatoria</strong><small>Saltos de color neon</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="fijo_colores_propios">
-              <span class="icono-efecto">🎨</span><strong>Color Fijo por Tira</strong><small>Cada tira OUT 1-6 en su color</small>
+            <button class="tarjeta-efecto" data-efecto="fijo_colores_propios" data-cat="multitira">
+              <strong>Color Fijo por Tira</strong><small>Cada tira OUT 1-6 en su color</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="intercalado_secuencial">
-              <span class="icono-efecto">🔁</span><strong>Intercalado 1→6</strong><small>Salta tira por tira en su color</small>
+            <button class="tarjeta-efecto" data-efecto="intercalado_secuencial" data-cat="multitira">
+              <strong>Intercalado 1->6</strong><small>Salta tira por tira en su color</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="intercalado_pares">
-              <span class="icono-efecto">⚖️</span><strong>Pares vs Impares</strong><small>Alterna 1-3-5 y 2-4-6</small>
+            <button class="tarjeta-efecto" data-efecto="intercalado_pares" data-cat="multitira">
+              <strong>Pares vs Impares</strong><small>Alterna 1-3-5 y 2-4-6</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="intercalado_pingpong">
-              <span class="icono-efecto">🏓</span><strong>Ping-Pong 1↔6</strong><small>Ida y vuelta con color propio</small>
+            <button class="tarjeta-efecto" data-efecto="intercalado_pingpong" data-cat="multitira">
+              <strong>Ping-Pong 1-6</strong><small>Ida y vuelta con color propio</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="vaporwave">
+            <button class="tarjeta-efecto" data-efecto="vaporwave" data-cat="fiesta">
               <strong>Vaporwave / Synth</strong><small>Magenta, cian y violeta continuo</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="discoteca">
+            <button class="tarjeta-efecto" data-efecto="discoteca" data-cat="fiesta">
               <strong>Discoteca Mix</strong><small>Saltos vibrantes con destello blanco</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="cascada_colores">
+            <button class="tarjeta-efecto" data-efecto="cascada_colores" data-cat="multitira">
               <strong>Cascada 6 Tiras</strong><small>Ola arcoiris recorriendo OUT 1-6</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="estrella_centelleo">
+            <button class="tarjeta-efecto" data-efecto="estrella_centelleo" data-cat="multitira">
               <strong>Centelleo / Estrellas</strong><small>Fondo suave con chispas por tira</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="matrix_verde">
+            <button class="tarjeta-efecto" data-efecto="matrix_verde" data-cat="multitira">
               <strong>Pulso Esmeralda</strong><small>Ondas verdes desfasadas por tira</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="rebotar_doble">
+            <button class="tarjeta-efecto" data-efecto="rebotar_doble" data-cat="multitira">
               <strong>Rebote Simetrico</strong><small>1+6 -> 2+5 -> 3+4 en color propio</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="semaforo_suave">
+            <button class="tarjeta-efecto" data-efecto="semaforo_suave" data-cat="ambiente">
               <strong>Ciclo Calido / Frio</strong><small>Transicion lenta ambar a azul</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="vela_calida">
+            <button class="tarjeta-efecto" data-efecto="vela_calida" data-cat="ambiente">
               <strong>Luz de Vela / Relax</strong><small>Parpadeo organico calido suave</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="cometa_cola">
+            <button class="tarjeta-efecto" data-efecto="cometa_cola" data-cat="multitira">
               <strong>Cometa con Cola</strong><small>Haz con estela degradada OUT 1-6</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="ola_calida_fria">
+            <button class="tarjeta-efecto" data-efecto="ola_calida_fria" data-cat="multitira">
               <strong>Ola Calida / Fria</strong><small>Onda viajera entre ambos colores</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="respiracion_desfasada">
+            <button class="tarjeta-efecto" data-efecto="respiracion_desfasada" data-cat="multitira">
               <strong>Respiracion por Tira</strong><small>Cada salida respira en desfase</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="estrobo_alterno">
+            <button class="tarjeta-efecto" data-efecto="estrobo_alterno" data-cat="multitira">
               <strong>Estrobo Alterno</strong><small>Destellos rapidos saltando por tira</small>
             </button>
-            <button class="tarjeta-efecto detener" data-efecto="ninguno">
+            <button class="tarjeta-efecto detener" data-efecto="ninguno" data-cat="todos">
               <strong>Detener Efecto</strong><small>Volver a control manual</small>
             </button>
           </div>
@@ -705,8 +865,8 @@
             <div class="cabecera-seccion">
               <h2>Secuencias / Shows Guardados</h2>
               <div class="grupo-vivo">
-                <button id="btnSiguientePaso" class="btn-secundario" title="Avanzar manualmente al siguiente paso">⏭ Siguiente Paso</button>
-                <button id="btnDetenerSecuencia" class="btn-peligro-suave">⏹ Detener</button>
+                <button id="btnSiguientePaso" class="btn-secundario" title="Avanzar manualmente al siguiente paso">Siguiente Paso</button>
+                <button id="btnDetenerSecuencia" class="btn-peligro-suave">Detener</button>
               </div>
             </div>
             <div id="listaSecuencias" class="lista-secuencias"></div>
@@ -733,7 +893,7 @@
             <ul id="listaPasosBorrador" class="lista-pasos"></ul>
 
             <button id="btnGuardarSecuencia" class="btn-primario" style="width: 100%; margin-top: 10px;">
-              💾 Guardar Secuencia
+              Guardar Secuencia
             </button>
           </div>
         </div>
@@ -757,47 +917,47 @@
             <h2>Ajustes del Sistema y Apariencia</h2>
 
             <div class="bloque-config">
-              <label>🎨 Tema Visual de la Consola:</label>
+              <label>Tema Visual de la Consola:</label>
               <select id="selectTemaUI" class="select-oscuro">
-                <option value="obsidiana">Obsidiana Neón (Azul / Verde)</option>
+                <option value="obsidiana">Obsidiana Neon (Azul / Verde)</option>
                 <option value="morado">Medianoche Cyberpunk (Morado / Rosa)</option>
-                <option value="ambar">Estudio Ámbar (Cálido / Dorado)</option>
-                <option value="matriz">Matriz Técnica (Verde Esmeralda)</option>
+                <option value="ambar">Estudio Ambar (Calido / Dorado)</option>
+                <option value="matriz">Matriz Tecnica (Verde Esmeralda)</option>
               </select>
             </div>
 
             <div class="bloque-config">
-              <label>⚡ Frecuencia de Refresco DMX: <strong id="valFrecuenciaDMX">40 Hz</strong></label>
+              <label>Frecuencia de Refresco DMX: <strong id="valFrecuenciaDMX">40 Hz</strong></label>
               <input type="range" id="sliderFrecuenciaDMX" min="15" max="44" value="40" />
-              <small class="ayuda-mini">40 Hz es ideal para uDMX. Bájalo a 25-30 Hz si notas parpadeo en tiras largas.</small>
+              <small class="ayuda-mini">40 Hz es ideal para uDMX. Bajalo a 25-30 Hz si notas parpadeo en tiras largas.</small>
             </div>
 
             <div class="bloque-config">
               <label class="check-inline grande">
                 <input type="checkbox" id="checkCurvaGamma" />
-                Activar Curva Gamma 2.2 (Atenuación visual suave para LEDs)
+                Activar Curva Gamma 2.2 (Atenuacion visual suave para LEDs)
               </label>
-              <small class="ayuda-mini">Compensa la percepción del ojo humano para que los niveles bajos (1-50) se desvanezcan suavemente.</small>
+              <small class="ayuda-mini">Compensa la percepcion del ojo humano para que los niveles bajos (1-50) se desvanezcan suavemente.</small>
             </div>
 
             <div class="caja-lan">
-              <h3>📱 Control desde tu Celular o Tablet (Red Wi-Fi)</h3>
-              <p class="ayuda-mini">Abre esta dirección en el navegador de tu teléfono conectado al mismo Wi-Fi:</p>
+              <h3>Control desde Celular o Tablet (Red Wi-Fi)</h3>
+              <p class="ayuda-mini">Abre esta direccion en el navegador de tu telefono conectado al mismo Wi-Fi:</p>
               <div class="fila-lan">
                 <code id="textoUrlLan">Cargando IP local...</code>
-                <button id="btnCopiarLan" class="btn-secundario">📋 Copiar</button>
+                <button id="btnCopiarLan" class="btn-secundario">Copiar URL</button>
               </div>
             </div>
           </div>
 
           <div class="tarjeta">
-            <h2>Personalización de Salidas (Decodificador 24CH)</h2>
+            <h2>Personalizacion de Salidas (Decodificador 24CH)</h2>
             <p class="ayuda-mini" style="margin-bottom: 12px;">
               Asigna un nombre a cada tira y corrige el orden de colores si tu tira LED tiene Rojo/Verde invertidos (ej. GRBW).
             </p>
             <div id="tablaSalidasConfig" class="tabla-salidas"></div>
             <button id="btnGuardarConfig" class="btn-primario" style="width: 100%; margin-top: 14px;">
-              💾 Guardar Configuración
+              Guardar Configuracion
             </button>
           </div>
         </div>
@@ -825,7 +985,9 @@
     </footer>
   </div>
 
-  <script src="/js/motor_audio.js?v=11"></script>
-  <script src="/js/aplicacion.js?v=11"></script>
+  <div id="toastLuzRitmo" class="toast-notificacion oculto" role="status" aria-live="polite"></div>
+
+  <script src="/js/motor_audio.js?v=12"></script>
+  <script src="/js/aplicacion.js?v=12"></script>
 </body>
 </html>

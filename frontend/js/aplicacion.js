@@ -58,6 +58,10 @@ class AplicacionDMX {
       estadoSimuladorTexto: document.getElementById("estadoSimuladorTexto"),
       btnSimularMusicaDemo: document.getElementById("btnSimularMusicaDemo"),
       btnCerrarSimulador: document.getElementById("btnCerrarSimulador"),
+      btnDefaultModoPrueba: document.getElementById("btnDefaultModoPrueba"),
+      btnDefaultAudioPC: document.getElementById("btnDefaultAudioPC"),
+      btnDefaultDemoMusica: document.getElementById("btnDefaultDemoMusica"),
+      toastLuzRitmo: document.getElementById("toastLuzRitmo"),
       tirasPreview: [1, 2, 3, 4, 5, 6].map((i) => document.getElementById(`tiraLed${i}`)),
       valoresPreviewTexto: document.getElementById("valoresPreviewTexto"),
       sliderMaestro: document.getElementById("sliderMaestro"),
@@ -256,6 +260,14 @@ class AplicacionDMX {
       barra.innerHTML = "<i></i><i></i><i></i>";
       chip.insertBefore(barra, chip.firstChild);
     });
+    document.querySelectorAll(".tarjeta-default").forEach((card) => {
+      const prev = card.dataset.preview || "arcoiris";
+      const barra = document.createElement("span");
+      barra.className = `preview-leds preview-leds-ancho preview-ef-${prev}`;
+      barra.setAttribute("aria-hidden", "true");
+      barra.innerHTML = "<i></i><i></i><i></i><i></i><i></i><i></i>";
+      card.insertBefore(barra, card.firstChild);
+    });
 
     // 3. Consola 24 faders
     const letras = ["R", "G", "B", "W"];
@@ -395,8 +407,9 @@ class AplicacionDMX {
         document.getElementById("valPuertaRuido").textContent = `${pPct}%`;
         document.getElementById("sliderUmbralDisparo").value = dPct;
         document.getElementById("valUmbralDisparo").textContent = `${dPct}%`;
-        this.dom.btnCalibrarRuido.textContent = "✓ Calibrado";
-        setTimeout(() => (this.dom.btnCalibrarRuido.textContent = "🎯 Calibrar Ruido (2s)"), 1800);
+        this.dom.btnCalibrarRuido.textContent = "Calibrado";
+        setTimeout(() => (this.dom.btnCalibrarRuido.textContent = "Calibrar Ruido (2s)"), 1800);
+        this._mostrarToast(`Ruido calibrado: Puerta ${pPct}% | Golpe ${dPct}%`);
       },
     });
   }
@@ -440,24 +453,53 @@ class AplicacionDMX {
       this.dom.btnCerrarSimulador.addEventListener("click", () => alternarModoPrueba(false));
     }
     if (this.dom.btnSimularMusicaDemo) {
-      this.dom.btnSimularMusicaDemo.addEventListener("click", () => {
-        if (this.motorAudio.modoDemoActivo) {
-          this._detenerAudioSiActivo();
-          this.dom.btnSimularMusicaDemo.textContent = "Simular Musica Demo";
-          this.dom.btnSimularMusicaDemo.classList.remove("activo");
-        } else {
-          if (this.audioSistemaActivo) {
-            this._enviarWS({ accion: "audio_sistema_detener" });
-            this.audioSistemaActivo = false;
-          }
-          const bpmActual = Number(this.dom.inputBpm.value) || 124;
-          this.motorAudio.iniciarDemoSintetica(bpmActual);
-          this.dom.botonDetenerAudio.disabled = false;
-          this.dom.btnSimularMusicaDemo.textContent = "Detener Musica Demo";
-          this.dom.btnSimularMusicaDemo.classList.add("activo");
-        }
+      this.dom.btnSimularMusicaDemo.addEventListener("click", () => this._alternarMusicaDemo());
+    }
+    if (this.dom.btnDefaultModoPrueba) {
+      this.dom.btnDefaultModoPrueba.addEventListener("click", () => alternarModoPrueba());
+    }
+    if (this.dom.btnDefaultAudioPC) {
+      this.dom.btnDefaultAudioPC.addEventListener("click", () => {
+        this.dom.botonAudioSistema.click();
+        this._mostrarToast("Escuchando audio del sistema (Spotify / YouTube / PC)");
       });
     }
+    if (this.dom.btnDefaultDemoMusica) {
+      this.dom.btnDefaultDemoMusica.addEventListener("click", () => {
+        if (!this.modoPruebaLocal) alternarModoPrueba(true);
+        this._alternarMusicaDemo();
+      });
+    }
+
+    // 12 Modos Default (1 Clic)
+    document.querySelectorAll(".tarjeta-default").forEach((card) => {
+      card.addEventListener("click", () => this._aplicarModoDefault(card.dataset.defaultModo));
+    });
+
+    // Filtros de categoria para Modos Musicales y Efectos
+    document.querySelectorAll("#filtroModosAudio .pill-filtro").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        document.querySelectorAll("#filtroModosAudio .pill-filtro").forEach((p) => p.classList.remove("activo"));
+        pill.classList.add("activo");
+        const cat = pill.dataset.filtroModo;
+        document.querySelectorAll("#selectorModosAudio .chip-modo").forEach((chip) => {
+          const mostrar = cat === "todos" || chip.dataset.cat === cat;
+          chip.classList.toggle("oculto", !mostrar);
+        });
+      });
+    });
+
+    document.querySelectorAll("#filtroEfectos .pill-filtro").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        document.querySelectorAll("#filtroEfectos .pill-filtro").forEach((p) => p.classList.remove("activo"));
+        pill.classList.add("activo");
+        const cat = pill.dataset.filtroEfecto;
+        document.querySelectorAll("#gridEfectos .tarjeta-efecto").forEach((card) => {
+          const mostrar = cat === "todos" || card.dataset.cat === cat || card.dataset.efecto === "ninguno";
+          card.classList.toggle("oculto", !mostrar);
+        });
+      });
+    });
     this.dom.sliderMaestro.addEventListener("input", (e) => {
       this.dom.textoMaestro.textContent = `${e.target.value}%`;
       this._enviarWS({ accion: "maestro", valor: Number(e.target.value) });
@@ -656,11 +698,11 @@ class AplicacionDMX {
           this.dom.elementoAudio.play();
           this.motorAudio.iniciarDesdeReproductor();
           this.dom.botonDetenerAudio.disabled = false;
-          this.dom.btnPlayPausa.textContent = "⏸ Pausar";
+          this.dom.btnPlayPausa.textContent = "Pausar";
         }
       } else {
         this.dom.elementoAudio.pause();
-        this.dom.btnPlayPausa.textContent = "▶ Reproducir";
+        this.dom.btnPlayPausa.textContent = "Reproducir";
       }
     });
     this.dom.btnAnteriorPista.addEventListener("click", () => {
@@ -830,16 +872,16 @@ class AplicacionDMX {
     }
     this.dom.btnCalibrarRuido.addEventListener("click", () => {
       if (this.audioSistemaActivo) {
-        this.dom.btnCalibrarRuido.textContent = "⏳ Calibrando...";
+        this.dom.btnCalibrarRuido.textContent = "Calibrando...";
         this._enviarWS({ accion: "audio_sistema_calibrar" });
-        setTimeout(() => (this.dom.btnCalibrarRuido.textContent = "🎯 Calibrar Ruido (2s)"), 2200);
+        setTimeout(() => (this.dom.btnCalibrarRuido.textContent = "Calibrar Ruido (2s)"), 2200);
         return;
       }
       if (!this.motorAudio.activo) {
-        alert("Primero activa Spotify/YouTube/PC, el Micrófono o una canción para calibrar.");
+        this._mostrarToast("Activa Spotify/PC, Microfono, una pista o Musica Demo para calibrar.");
         return;
       }
-      this.dom.btnCalibrarRuido.textContent = "⏳ Calibrando...";
+      this.dom.btnCalibrarRuido.textContent = "Calibrando...";
       this.motorAudio.iniciarCalibracionRuido(2000);
     });
 
@@ -943,8 +985,9 @@ class AplicacionDMX {
     this.dom.btnGuardarConfig.addEventListener("click", () => this._guardarConfiguracion());
     this.dom.btnCopiarLan.addEventListener("click", () => {
       navigator.clipboard?.writeText(this.dom.textoUrlLan.textContent);
-      this.dom.btnCopiarLan.textContent = "✓ Copiado";
-      setTimeout(() => (this.dom.btnCopiarLan.textContent = "📋 Copiar"), 1500);
+      this.dom.btnCopiarLan.textContent = "Copiado";
+      setTimeout(() => (this.dom.btnCopiarLan.textContent = "Copiar URL"), 1500);
+      this._mostrarToast("URL de red local copiada al portapapeles");
     });
   }
 
@@ -1015,7 +1058,7 @@ class AplicacionDMX {
     this.dom.elementoAudio.play();
     this.motorAudio.iniciarDesdeReproductor();
     this.dom.nombrePistaActual.textContent = pista.nombre;
-    this.dom.btnPlayPausa.textContent = "⏸ Pausar";
+    this.dom.btnPlayPausa.textContent = "Pausar";
     this.dom.botonDetenerAudio.disabled = false;
     this._renderizarListaPistas();
   }
@@ -1034,13 +1077,208 @@ class AplicacionDMX {
   _detenerAudioSiActivo() {
     if (this.motorAudio && this.motorAudio.activo) {
       this.motorAudio.detener();
-      this.dom.btnPlayPausa.textContent = "▶ Reproducir";
+      this.dom.btnPlayPausa.textContent = "Reproducir";
       this.dom.botonDetenerAudio.disabled = true;
       if (this.dom.btnSimularMusicaDemo) {
         this.dom.btnSimularMusicaDemo.textContent = "Simular Musica Demo";
         this.dom.btnSimularMusicaDemo.classList.remove("activo");
       }
+      if (this.dom.btnDefaultDemoMusica) {
+        this.dom.btnDefaultDemoMusica.textContent = "Probar con Musica Demo";
+        this.dom.btnDefaultDemoMusica.classList.remove("activo");
+      }
     }
+  }
+
+  _alternarMusicaDemo() {
+    if (this.motorAudio.modoDemoActivo) {
+      this._detenerAudioSiActivo();
+      this._mostrarToast("Musica Demo detenida");
+    } else {
+      if (this.audioSistemaActivo) {
+        this._enviarWS({ accion: "audio_sistema_detener" });
+        this.audioSistemaActivo = false;
+      }
+      const bpmActual = Number(this.dom.inputBpm.value) || 124;
+      this.motorAudio.iniciarDemoSintetica(bpmActual);
+      this.dom.botonDetenerAudio.disabled = false;
+      if (this.dom.btnSimularMusicaDemo) {
+        this.dom.btnSimularMusicaDemo.textContent = "Detener Musica Demo";
+        this.dom.btnSimularMusicaDemo.classList.add("activo");
+      }
+      if (this.dom.btnDefaultDemoMusica) {
+        this.dom.btnDefaultDemoMusica.textContent = "Detener Musica Demo";
+        this.dom.btnDefaultDemoMusica.classList.add("activo");
+      }
+      this._mostrarToast(`Musica Demo activa (${bpmActual} BPM)`);
+    }
+  }
+
+  _mostrarToast(texto) {
+    if (!this.dom.toastLuzRitmo) return;
+    this.dom.toastLuzRitmo.textContent = texto;
+    this.dom.toastLuzRitmo.classList.remove("oculto");
+    this.dom.toastLuzRitmo.classList.add("visible");
+    clearTimeout(this._timerToast);
+    this._timerToast = setTimeout(() => {
+      this.dom.toastLuzRitmo.classList.remove("visible");
+      setTimeout(() => this.dom.toastLuzRitmo.classList.add("oculto"), 220);
+    }, 2600);
+  }
+
+  _activarTodasLasSalidas() {
+    this.salidasActivas = [1, 2, 3, 4, 5, 6];
+    document.querySelectorAll(".chip-salida").forEach((chip) => chip.classList.add("activa"));
+    this._enviarWS({ accion: "salidas_activas", salidas: this.salidasActivas });
+  }
+
+  _aplicarModoDefault(idModo) {
+    document.querySelectorAll(".tarjeta-default").forEach((c) => {
+      c.classList.toggle("activo", c.dataset.defaultModo === idModo);
+    });
+    this._activarTodasLasSalidas();
+
+    const aplicarSinMusica = (cfg) => {
+      this._detenerAudioSiActivo();
+      if (this.audioSistemaActivo) {
+        this._enviarWS({ accion: "audio_sistema_detener" });
+        this.audioSistemaActivo = false;
+      }
+      this._enviarWS({ accion: "blackout", activo: false });
+      if (cfg.maestro !== undefined) {
+        this.dom.sliderMaestro.value = cfg.maestro;
+        this.dom.textoMaestro.textContent = `${cfg.maestro}%`;
+        this._enviarWS({ accion: "maestro", valor: cfg.maestro });
+      }
+      if (cfg.canalesUniformes) {
+        const [r, g, b, w] = cfg.canalesUniformes;
+        const mapa = {};
+        for (let s = 0; s < 6; s++) {
+          mapa[s * 4 + 1] = r;
+          mapa[s * 4 + 2] = g;
+          mapa[s * 4 + 3] = b;
+          mapa[s * 4 + 4] = w;
+        }
+        this._enviarWS({ accion: "mix_efectos", activo: false });
+        this._enviarWS({ accion: "canales_multiples", canales: mapa });
+      } else {
+        this.dom.sliderVelocidadEfecto.value = cfg.velocidad;
+        this.dom.textoVelocidadEfecto.textContent = `${cfg.velocidad}%`;
+        if (cfg.primario) this.dom.colorEfectoPrimario.value = cfg.primario;
+        if (cfg.secundario) this.dom.colorEfectoSecundario.value = cfg.secundario;
+        if (this.dom.selectEfectoSecundario) this.dom.selectEfectoSecundario.value = cfg.capa2 || "ninguno";
+        if (this.dom.selectModoMezcla) this.dom.selectModoMezcla.value = cfg.mezcla || "maximo";
+        if (this.dom.sliderIntensidadCapa2) {
+          this.dom.sliderIntensidadCapa2.value = cfg.intensidad2 ?? 55;
+          if (this.dom.valIntensidadCapa2) this.dom.valIntensidadCapa2.textContent = `${cfg.intensidad2 ?? 55}%`;
+        }
+        this._enviarWS({
+          accion: "efecto",
+          nombre: cfg.efecto,
+          velocidad: cfg.velocidad,
+          salidas: [1, 2, 3, 4, 5, 6],
+          color_primario: cfg.primario || this.dom.colorEfectoPrimario.value,
+          color_secundario: cfg.secundario || this.dom.colorEfectoSecundario.value,
+          efecto_secundario: cfg.capa2 || "ninguno",
+          modo_mezcla: cfg.mezcla || "maximo",
+          intensidad_secundario: cfg.intensidad2 ?? 55,
+        });
+        this._enviarWS({
+          accion: "mix_efectos",
+          activo: Boolean(cfg.mix),
+          intervalo_seg: cfg.mixSeg || 12,
+          categoria: cfg.mixCat || "fiesta",
+        });
+      }
+      this._mostrarToast(`Modo aplicado: ${cfg.titulo}`);
+    };
+
+    const aplicarConMusica = (cfg) => {
+      this._enviarWS({ accion: "blackout", activo: false });
+      this._enviarWS({ accion: "maestro", valor: cfg.maestro ?? 100 });
+      this._enviarWS({ accion: "mix_efectos", activo: false });
+
+      this.motorAudio.modoReactivo = cfg.modo;
+      this.motorAudio.paletaActiva = cfg.paleta;
+      this.motorAudio.filtroFrecuencia = cfg.filtro || "solo_bajos";
+      this.motorAudio.criterioDisparo = cfg.criterio || "golpe_beat";
+      this.motorAudio.curvaRespuesta = cfg.curva || "dinamica";
+      this.motorAudio.velocidadCaida = (cfg.caida ?? 80) / 100;
+      this.motorAudio.brilloMinimo = cfg.brilloMin ?? 0;
+      this.motorAudio.gananciaEntrada = cfg.ganancia ?? 0.95;
+      this.motorAudio.puertaRuido = (cfg.puerta ?? 18) / 100;
+      this.motorAudio.umbralDisparo = (cfg.umbral ?? 42) / 100;
+      this.motorAudio.agcActivo = Boolean(cfg.agc);
+      this.motorAudio.invertirReaccion = Boolean(cfg.invertir);
+      this.motorAudio.flashBlancoGolpe = Boolean(cfg.flashBlanco);
+      this.motorAudio.autoDjActivo = Boolean(cfg.autoDj);
+      this.motorAudio.distribucionSalidas = cfg.distribucion || "uniforme";
+
+      this._resaltarModoAudioActivo(cfg.modo);
+      this.dom.selectorPaletaAudio.value = cfg.paleta;
+      this.dom.selectorFiltroFrecuencia.value = this.motorAudio.filtroFrecuencia;
+      this.dom.selectorCriterioDisparo.value = this.motorAudio.criterioDisparo;
+      this.dom.selectorCurvaRespuesta.value = this.motorAudio.curvaRespuesta;
+      this.dom.selectorDistribucionAudio.value = this.motorAudio.distribucionSalidas;
+      this.dom.checkAgc.checked = this.motorAudio.agcActivo;
+      this.dom.checkInvertirReaccion.checked = this.motorAudio.invertirReaccion;
+      this.dom.checkFlashBlancoGolpe.checked = this.motorAudio.flashBlancoGolpe;
+      if (this.dom.btnAutoDj) {
+        this.dom.btnAutoDj.classList.toggle("activo", this.motorAudio.autoDjActivo);
+        this.dom.btnAutoDj.textContent = this.motorAudio.autoDjActivo
+          ? "Auto-DJ Inteligente: ON"
+          : "Auto-DJ Inteligente: OFF";
+      }
+      const syncSlider = (idIn, idTxt, val, txt) => {
+        const el = document.getElementById(idIn);
+        const t = document.getElementById(idTxt);
+        if (el) el.value = val;
+        if (t) t.textContent = txt;
+      };
+      syncSlider("sliderCaida", "valCaida", cfg.caida ?? 80, `${cfg.caida ?? 80}%`);
+      syncSlider("sliderBrilloMin", "valBrilloMin", cfg.brilloMin ?? 0, `${cfg.brilloMin ?? 0}`);
+      syncSlider("sliderGananciaEntrada", "valGananciaEntrada", cfg.ganancia ?? 0.95, `${(cfg.ganancia ?? 0.95).toFixed(1)}x`);
+      syncSlider("sliderPuertaRuido", "valPuertaRuido", cfg.puerta ?? 18, `${cfg.puerta ?? 18}%`);
+      syncSlider("sliderUmbralDisparo", "valUmbralDisparo", cfg.umbral ?? 42, `${cfg.umbral ?? 42}%`);
+
+      if (cfg.comboTiras) {
+        this._aplicarCombo6Tiras(cfg.comboTiras);
+      } else {
+        this._sincronizarParamsAudioSistema();
+      }
+
+      if (!this.audioSistemaActivo && !this.motorAudio.activo) {
+        if (this.modoPruebaLocal) {
+          this._alternarMusicaDemo();
+          this._mostrarToast(`${cfg.titulo} listo con Musica Demo`);
+        } else {
+          this._mostrarToast(`${cfg.titulo} configurado — pulsa Escuchar Spotify/PC o Musica Demo`);
+        }
+      } else {
+        this._mostrarToast(`Perfil musical aplicado: ${cfg.titulo}`);
+      }
+    };
+
+    const sinMusica = {
+      gamer_cyberpunk: { titulo: "Gamer / Cyberpunk RGB", efecto: "cascada_colores", capa2: "estrella_centelleo", mezcla: "maximo", intensidad2: 65, velocidad: 52, primario: "#ff0088", secundario: "#00d4ff", maestro: 95 },
+      cine_relax: { titulo: "Cine / Relax Calido", efecto: "vela_calida", capa2: "ninguno", velocidad: 28, maestro: 70 },
+      trabajo_blanco: { titulo: "Lectura / Estudio Blanco", canalesUniformes: [40, 30, 10, 235], maestro: 90 },
+      aurora_nocturna: { titulo: "Aurora / Chill Nocturno", efecto: "aurora", capa2: "respiracion_desfasada", mezcla: "promedio", intensidad2: 50, velocidad: 34, maestro: 80 },
+      atardecer_lounge: { titulo: "Atardecer / Lounge", efecto: "ola_calida_fria", capa2: "ninguno", velocidad: 36, primario: "#ff4d00", secundario: "#7b2cff", maestro: 85 },
+      fiesta_auto_mix: { titulo: "Fiesta Automatica (MIX)", efecto: "discoteca", capa2: "estrella_centelleo", mezcla: "maximo", intensidad2: 55, velocidad: 68, maestro: 100, mix: true, mixSeg: 12, mixCat: "fiesta" },
+    };
+
+    const conMusica = {
+      musica_auto_dj: { titulo: "Auto-DJ Inteligente Total", modo: "apagado_cambia", paleta: "neon", filtro: "musical", criterio: "golpe_beat", curva: "dinamica", agc: true, autoDj: true, distribucion: "uniforme", caida: 80 },
+      musica_fiesta_antro: { titulo: "Fiesta / Antro Multibanda", modo: "club", paleta: "neon", filtro: "solo_bajos", criterio: "golpe_beat", curva: "agresiva", flashBlanco: true, agc: true, distribucion: "personalizado_por_tira", comboTiras: "fiesta_multibanda", caida: 75 },
+      musica_ecualizador_6: { titulo: "Ecualizador 6 Tiras", modo: "apagado_cambia", paleta: "arcoiris", filtro: "musical", criterio: "flujo_espectral", curva: "dinamica", distribucion: "personalizado_por_tira", comboTiras: "ecualizador6_dinamico", caida: 78 },
+      musica_electronica_club: { titulo: "Electronica / Sidechain", modo: "sidechain_inverso", paleta: "vaporwave", filtro: "solo_bajos", criterio: "cada_2_golpes", curva: "dinamica", flashBlanco: true, distribucion: "personalizado_por_tira", comboTiras: "club_sidechain", caida: 78 },
+      musica_chill_lofi: { titulo: "Chill / Lo-Fi Suave", modo: "aurora_musical", paleta: "oceano", filtro: "musical", criterio: "cambio_brillo", curva: "logaritmica", brilloMin: 20, caida: 90, distribucion: "uniforme" },
+      musica_timbre_espectral: { titulo: "Melodico / Timbre y Notas", modo: "timbre_color", paleta: "tropical", filtro: "musical", criterio: "flujo_espectral", curva: "dinamica", distribucion: "personalizado_por_tira", comboTiras: "timbre_arcoiris_6", caida: 82 },
+    };
+
+    if (sinMusica[idModo]) aplicarSinMusica(sinMusica[idModo]);
+    else if (conMusica[idModo]) aplicarConMusica(conMusica[idModo]);
   }
 
   _alternarSalidaActiva(numeroSalida) {
@@ -1199,9 +1437,11 @@ class AplicacionDMX {
     this.audioSistemaActivo = Boolean(estado.audio_sistema_activo);
     if (this.audioSistemaActivo) {
       this.dom.botonDetenerAudio.disabled = false;
-      this.dom.botonAudioSistema.textContent = "🟢 Escuchando Spotify / PC";
+      this.dom.botonAudioSistema.textContent = "Escuchando Spotify / PC (Activo)";
+      this.dom.botonAudioSistema.classList.add("activo-audio");
     } else {
-      this.dom.botonAudioSistema.textContent = "🎧 Spotify / YouTube / PC (1 Clic)";
+      this.dom.botonAudioSistema.textContent = "Spotify / YouTube / PC (1 Clic)";
+      this.dom.botonAudioSistema.classList.remove("activo-audio");
     }
 
     this.modoPruebaLocal = Boolean(estado.modo_prueba);
@@ -1309,6 +1549,10 @@ class AplicacionDMX {
     if (this.dom.botonModoPrueba) {
       this.dom.botonModoPrueba.classList.toggle("activo", activo);
       this.dom.botonModoPrueba.textContent = activo ? "Modo Prueba: ON" : "Modo Prueba";
+    }
+    if (this.dom.btnDefaultModoPrueba) {
+      this.dom.btnDefaultModoPrueba.classList.toggle("activo", activo);
+      this.dom.btnDefaultModoPrueba.textContent = activo ? "Simulador 6 Tiras: ON" : "Ver Simulador 6 Tiras";
     }
     if (this.dom.panelSimuladorPrueba) {
       this.dom.panelSimuladorPrueba.classList.toggle("oculto", !activo);
@@ -1598,8 +1842,9 @@ class AplicacionDMX {
     const data = await resp.json();
     if (data.configuracion) {
       this._aplicarConfiguracionUI(data.configuracion);
-      this.dom.btnGuardarConfig.textContent = "✓ Configuración Guardada";
-      setTimeout(() => (this.dom.btnGuardarConfig.textContent = "💾 Guardar Configuración"), 1600);
+      this.dom.btnGuardarConfig.textContent = "Configuracion Guardada";
+      setTimeout(() => (this.dom.btnGuardarConfig.textContent = "Guardar Configuracion"), 1600);
+      this._mostrarToast("Configuracion guardada correctamente");
     }
   }
 

@@ -1564,5 +1564,252 @@ input[type="range"] { accent-color: var(--primario); cursor: pointer; }
 @media (max-width: 900px) {
   .grid-simulador-tiras { grid-template-columns: 1fr; }
   .medidores-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-defaults { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 600px) {
+  .grid-defaults { grid-template-columns: 1fr; }
+}
+
+/* === MODOS DEFAULT (1 CLIC) === */
+.tarjeta-defaults-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.cabecera-defaults {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--borde);
+}
+
+.cabecera-defaults h2 {
+  margin-bottom: 3px;
+  font-size: 1.1rem;
+}
+
+.acciones-defaults {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.seccion-defaults {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.titulo-grupo-defaults {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.titulo-grupo-defaults h3 {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--texto);
+}
+
+.tag-grupo,
+.badge-tipo {
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.tag-grupo.sin-musica,
+.badge-tipo.sin-musica {
+  background-color: #12283d;
+  color: #60a5fa;
+  border: 1px solid #2563eb;
+}
+
+.tag-grupo.con-musica,
+.badge-tipo.con-musica {
+  background-color: #102a22;
+  color: #34d399;
+  border: 1px solid #059669;
+}
+
+.grid-defaults {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tarjeta-default {
+  background-color: var(--fondo-tarjeta);
+  border: 1px solid var(--borde);
+  border-radius: 11px;
+  padding: 13px 14px;
+  color: var(--texto);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.16s ease, transform 0.14s ease, background-color 0.16s ease;
+}
+
+.tarjeta-default:hover {
+  border-color: var(--borde-activo);
+  transform: translateY(-2px);
+}
+
+.tarjeta-default.activo {
+  border-color: var(--acento);
+  background-color: var(--fondo-input);
+  box-shadow: inset 0 0 0 1px var(--acento);
+}
+
+.preview-leds-ancho {
+  max-width: 100%;
+  height: 18px;
+  align-items: center;
+  margin-bottom: 2px;
+}
+
+.default-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.default-top strong {
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.tarjeta-default p {
+  font-size: 0.78rem;
+  color: var(--texto-tenue);
+  line-height: 1.38;
+  flex: 1;
+}
+
+.default-meta {
+  font-family: Consolas, monospace;
+  font-size: 0.7rem;
+  color: var(--acento);
+  padding-top: 6px;
+  border-top: 1px solid var(--borde);
+}
+
+/* === FILTROS DE CATEGORIA === */
+.cabecera-filtro-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.pills-filtro {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pill-filtro {
+  background-color: var(--fondo-input);
+  color: var(--texto-tenue);
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.pill-filtro:hover {
+  color: var(--texto);
+  border-color: var(--borde-activo);
+}
+
+.pill-filtro.activo {
+  background-color: var(--primario);
+  color: #ffffff;
+  border-color: var(--primario);
+}
+
+/* === TOAST DE NOTIFICACION === */
+.toast-notificacion {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 999;
+  background-color: var(--fondo-panel);
+  color: var(--texto);
+  border: 1px solid var(--acento);
+  border-left: 4px solid var(--acento);
+  border-radius: 9px;
+  padding: 10px 15px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  max-width: 380px;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+
+.toast-notificacion.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* === PULIDO GENERAL UX (ENFOQUE, PULSO TACTIL, SCROLLBARS FLAT) === */
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--borde-activo);
+  outline-offset: 1px;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.btn-morado.activo-audio {
+  background-color: var(--acento);
+  color: var(--acento-texto);
+}
+
+.etiqueta-vol {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--texto-tenue);
+  font-family: Consolas, monospace;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--fondo-base);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--borde);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--texto-tenue);
 }
 
