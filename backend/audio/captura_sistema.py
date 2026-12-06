@@ -144,6 +144,9 @@ class CapturadorAudioSistema:
         self._ultimo_cambio_automix_ms = 0.0
         self._autodj_perfil = "Manual"
         self._autodj_detalle = ""
+        self._autodj_paso = 0
+        self._autodj_revision = 0
+        self._reglas_auto_dj = None
         self._ventana_autodj_bajos = []
         self._ventana_autodj_medios = []
         self._ventana_autodj_agudos = []
@@ -277,6 +280,9 @@ class CapturadorAudioSistema:
                 if not self.auto_dj_activo:
                     self._autodj_perfil = "Manual"
                     self._autodj_detalle = ""
+                    self._reglas_auto_dj = None
+                else:
+                    self._ultimo_eval_autodj_ms = 0.0
             if "auto_mix_audio_activo" in params:
                 self.auto_mix_audio_activo = bool(params["auto_mix_audio_activo"])
                 self._ultimo_cambio_automix_ms = time.perf_counter() * 1000.0
@@ -662,6 +668,22 @@ class CapturadorAudioSistema:
                 "auto_dj_activo": self.auto_dj_activo,
                 "auto_dj_perfil": self._autodj_perfil,
                 "auto_dj_detalle": self._autodj_detalle,
+                "auto_dj_revision": self._autodj_revision,
+                "auto_dj_estado": {
+                    "modo_reactivo": self.modo_reactivo,
+                    "paleta_activa": self.paleta_activa,
+                    "filtro_frecuencia": self.filtro_frecuencia,
+                    "criterio_disparo": self.criterio_disparo,
+                    "curva_respuesta": self.curva_respuesta,
+                    "distribucion_salidas": self.distribucion_salidas,
+                    "velocidad_caida": round(self.velocidad_caida, 2),
+                    "cooldown_cambio_ms": int(self.cooldown_cambio_ms),
+                    "brillo_minimo": int(self.brillo_minimo),
+                    "agc_activo": bool(self.agc_activo),
+                    "invertir_reaccion": bool(self.invertir_reaccion),
+                    "flash_blanco_golpe": bool(self.flash_blanco_golpe),
+                    "reglas_salidas": self._reglas_auto_dj,
+                } if self.auto_dj_activo else None,
                 "modo_actual": self.modo_reactivo,
                 "paleta_actual": self.paleta_activa,
                 "puerta_abierta": self._puerta_abierta,
@@ -815,8 +837,94 @@ class CapturadorAudioSistema:
 
         return tuple(0 if v < 3 else min(255, int(round(v))) for v in self._color_suavizado)
 
+    def _construir_reglas_auto_dj(self, perfil):
+        """Genera una configuración completa e individual para las 6 tiras según el estilo detectado."""
+        colores_eq = ["#ff0044", "#ff6a00", "#ffdd00", "#00e676", "#00ccff", "#7b2cff"]
+
+        def regla(i, grupo, banda, modo_color, reaccion, color=None, blanco=0, min_b=0, max_b=100):
+            return {
+                "salida": i + 1,
+                "activa": True,
+                "grupo": grupo,
+                "color": color or colores_eq[i],
+                "blanco": blanco,
+                "modo_color": modo_color,
+                "banda": banda,
+                "reaccion": reaccion,
+                "min_brillo": min_b,
+                "max_brillo": max_b,
+                "ganancia": 1.0,
+            }
+
+        if perfil == "Climax / Drop":
+            return [
+                regla(0, "A", "sub_bajos", "aleatorio_al_encender", "pulso_golpe", "#ff0055", 40),
+                regla(1, "A", "bajos", "aleatorio_al_encender", "doble_destello", "#ff2288", 60),
+                regla(2, "B", "medios", "cambia_golpe", "flujo_ataque", "#00ff88", 0),
+                regla(3, "B", "medios", "cambia_golpe", "doble_destello", "#00ccff", 0),
+                regla(4, "C", "agudos", "aleatorio_al_encender", "estrobo_golpe", "#ffffff", 220),
+                regla(5, "C", "agudos", "aleatorio_al_encender", "estrobo_golpe", "#ffffff", 220),
+            ]
+        if perfil == "Electronica / Club":
+            return [
+                regla(0, "A", "bajos", "cambia_al_encender", "pulso_golpe", "#ff0055"),
+                regla(1, "A", "bajos", "cambia_al_encender", "pulso_golpe", "#ff00aa"),
+                regla(2, "B", "bajos", "timbre_brillo", "invertido", "#2244ff", 0, 12, 92),
+                regla(3, "B", "bajos", "timbre_brillo", "invertido", "#00ccff", 0, 12, 92),
+                regla(4, "C", "agudos", "cambia_golpe", "flujo_ataque", "#ffffff", 180),
+                regla(5, "C", "agudos", "cambia_golpe", "estrobo_golpe", "#ffffff", 200),
+            ]
+        if perfil == "Urbano / Bass":
+            return [
+                regla(0, "A", "sub_bajos", "cambia_al_encender", "pico_retenido", "#ff1100"),
+                regla(1, "A", "bajos", "cambia_al_encender", "pulso_golpe", "#ff5500"),
+                regla(2, "A", "bajos", "calido_frio", "pico_retenido", "#ff9900"),
+                regla(3, "B", "medios_bajos", "cambia_al_encender", "apagado_enciende", "#ff0066"),
+                regla(4, "C", "medios", "cambia_golpe", "flujo_ataque", "#cc00ff"),
+                regla(5, "C", "agudos", "aleatorio_al_encender", "doble_destello", "#00d4ff"),
+            ]
+        if perfil == "Vocal / Brillante":
+            bandas = ["bajos", "medios_bajos", "medios", "medios", "agudos", "agudos"]
+            return [
+                regla(
+                    i,
+                    "A" if i < 2 else ("B" if i < 4 else "C"),
+                    bandas[i],
+                    "timbre_brillo" if i % 2 == 0 else "arcoiris_banda",
+                    "respiracion_banda" if i < 2 else "apagado_enciende",
+                    colores_eq[i],
+                    0,
+                    8,
+                    95,
+                )
+                for i in range(6)
+            ]
+        if perfil == "Chill / Acustica":
+            bandas = ["todo", "todo", "bajos", "medios", "medios", "agudos"]
+            return [
+                regla(0, "A", "todo", "calido_frio", "respiracion_banda", "#0088ff", 40, 18, 70),
+                regla(1, "A", "todo", "calido_frio", "respiracion_banda", "#00ccaa", 40, 18, 70),
+                regla(2, "B", bandas[2], "timbre_brillo", "respiracion_banda", "#2266ff", 0, 12, 80),
+                regla(3, "B", bandas[3], "timbre_brillo", "respiracion_banda", "#00e5ff", 0, 12, 80),
+                regla(4, "C", bandas[4], "arcoiris_banda", "pico_retenido", "#7b2cff", 0, 10, 75),
+                regla(5, "C", bandas[5], "calido_frio", "pico_retenido", "#ff88cc", 20, 10, 75),
+            ]
+        # Pop / Rock / Melodico (6 bandas dinamicas)
+        bandas = ["sub_bajos", "bajos", "medios_bajos", "medios", "agudos", "agudos"]
+        return [
+            regla(
+                i,
+                "A" if i < 2 else ("B" if i < 4 else "C"),
+                bandas[i],
+                "cambia_al_encender" if i < 4 else "timbre_brillo",
+                "pulso_golpe" if i < 2 else ("apagado_enciende" if i < 4 else "flujo_ataque"),
+                colores_eq[i],
+            )
+            for i in range(6)
+        ]
+
     def _evaluar_auto_dj(self, ahora_ms, bajos, medios, agudos, centroide, nivel, flujo, es_drop):
-        """Analiza el perfil musical de los últimos segundos y ajusta modo, paleta y disparo."""
+        """Analiza el perfil musical y personaliza TODOS los controles (modo, paleta, filtro, disparo, contraste, 6 tiras)."""
         self._ventana_autodj_bajos.append(bajos)
         self._ventana_autodj_medios.append(medios)
         self._ventana_autodj_agudos.append(agudos)
@@ -833,60 +941,104 @@ class CapturadorAudioSistema:
 
         if not es_drop and (ahora_ms - self._ultimo_eval_autodj_ms) < 3500.0:
             return
-        if len(self._ventana_autodj_energia) < 25:
+        if len(self._ventana_autodj_energia) < 20:
             return
 
         self._ultimo_eval_autodj_ms = ahora_ms
+        self._autodj_paso += 1
+        paso = self._autodj_paso
         n = len(self._ventana_autodj_energia)
         m_en = sum(self._ventana_autodj_energia) / n
         m_b = sum(self._ventana_autodj_bajos) / n
         m_m = sum(self._ventana_autodj_medios) / n
+        m_a = sum(self._ventana_autodj_agudos) / n
         m_c = sum(self._ventana_autodj_centroide) / n
         m_f = sum(self._ventana_autodj_flujo) / n
         bpm = self._bpm_estimado
 
-        if es_drop or (m_en > 0.60 and m_f > 0.30):
-            self._autodj_perfil = "Climax / Drop"
-            self.modo_reactivo = "pulso_doble" if es_drop else "club"
-            self.paleta_activa = "rave"
-            self.criterio_disparo = "golpe_beat"
+        self.agc_activo = True
+        self.invertir_reaccion = False
+
+        if es_drop or (m_en > 0.60 and m_f > 0.28):
+            perfil = "Climax / Drop"
+            self.modo_reactivo = ("pulso_doble", "club", "estrobo_beat")[paso % 3] if es_drop else ("club", "pulso_doble")[paso % 2]
+            self.paleta_activa = ("rave", "neon")[paso % 2]
+            self.filtro_frecuencia = "todas"
+            self.criterio_disparo = "drop_musical" if paso % 3 == 0 else "golpe_beat"
             self.curva_respuesta = "agresiva"
+            self.distribucion_salidas = ("personalizado_por_tira", "pares_impares", "aleatorio_tira")[paso % 3]
             self.flash_blanco_golpe = True
-            self.velocidad_caida = 0.74
-        elif bpm >= 116.0 and m_b >= 0.36:
-            self._autodj_perfil = "Electronica / Club"
-            self.modo_reactivo = "sidechain_inverso" if m_c > 0.48 else "apagado_cambia"
+            self.velocidad_caida = 0.72
+            self.cooldown_cambio_ms = 180
+            self.brillo_minimo = 0
+        elif bpm >= 116.0 and m_b >= 0.34:
+            perfil = "Electronica / Club"
+            self.modo_reactivo = ("sidechain_inverso", "apagado_cambia", "psicodelico")[paso % 3]
             self.paleta_activa = "neon" if m_c > 0.45 else "vaporwave"
-            self.criterio_disparo = "cada_2_golpes"
+            self.filtro_frecuencia = "solo_bajos"
+            self.criterio_disparo = "cada_2_golpes" if paso % 2 == 0 else "golpe_beat"
             self.curva_respuesta = "dinamica"
+            self.distribucion_salidas = ("personalizado_por_tira", "ping_pong", "pares_impares")[paso % 3]
             self.flash_blanco_golpe = True
             self.velocidad_caida = 0.78
-        elif m_b > m_m * 1.15 and m_en >= 0.34:
-            self._autodj_perfil = "Urbano / Bass"
-            self.modo_reactivo = "solo_bombo" if bpm < 108 else "fuego_musical"
-            self.paleta_activa = "fuego"
-            self.criterio_disparo = "golpe_beat"
+            self.cooldown_cambio_ms = 220
+            self.brillo_minimo = 0
+        elif m_b > m_m * 1.12 and m_en >= 0.32:
+            perfil = "Urbano / Bass"
+            self.modo_reactivo = ("solo_bombo", "fuego_musical", "apagado_cambia")[paso % 3]
+            self.paleta_activa = "fuego" if paso % 2 == 0 else "neon"
+            self.filtro_frecuencia = "solo_bajos"
+            self.criterio_disparo = "golpe_beat" if paso % 2 == 0 else "cambio_energia"
             self.curva_respuesta = "agresiva"
+            self.distribucion_salidas = "personalizado_por_tira" if paso % 3 != 2 else "vu_6_tiras"
             self.flash_blanco_golpe = False
-            self.velocidad_caida = 0.76
+            self.velocidad_caida = 0.75
+            self.cooldown_cambio_ms = 240
+            self.brillo_minimo = 0
+        elif (m_m + m_a) > m_b * 1.55 and m_en >= 0.30:
+            perfil = "Vocal / Brillante"
+            self.modo_reactivo = ("timbre_color", "dual_bajo_agudo", "arcoiris_ritmo")[paso % 3]
+            self.paleta_activa = "tropical" if m_c > 0.50 else "arcoiris"
+            self.filtro_frecuencia = "voz_agudos"
+            self.criterio_disparo = "pico_vocal" if m_m >= m_a else "pico_agudos"
+            self.curva_respuesta = "dinamica"
+            self.distribucion_salidas = "personalizado_por_tira" if paso % 2 == 0 else "bandas_6"
+            self.flash_blanco_golpe = False
+            self.velocidad_caida = 0.84
+            self.cooldown_cambio_ms = 280
+            self.brillo_minimo = 10
         elif m_en < 0.32 or bpm < 92.0:
-            self._autodj_perfil = "Chill / Acustica"
-            self.modo_reactivo = "aurora_musical" if m_c > 0.45 else "onda_chill"
+            perfil = "Chill / Acustica"
+            self.modo_reactivo = ("aurora_musical", "onda_chill", "vela_ambiente")[paso % 3]
             self.paleta_activa = "oceano" if m_c > 0.45 else "vaporwave"
-            self.criterio_disparo = "cambio_brillo"
+            self.filtro_frecuencia = "musical"
+            self.criterio_disparo = "cambio_brillo" if paso % 2 == 0 else "silencio_a_sonido"
             self.curva_respuesta = "logaritmica"
+            self.distribucion_salidas = "personalizado_por_tira" if paso % 2 == 0 else "uniforme"
             self.flash_blanco_golpe = False
             self.velocidad_caida = 0.90
+            self.cooldown_cambio_ms = 420
+            self.brillo_minimo = 20
         else:
-            self._autodj_perfil = "Pop / Rock / Melodico"
-            self.modo_reactivo = "ataque_espectral" if m_f > 0.22 else "timbre_color"
-            self.paleta_activa = "tropical" if m_c > 0.50 else "arcoiris"
-            self.criterio_disparo = "flujo_espectral"
+            perfil = "Pop / Rock / Melodico"
+            self.modo_reactivo = ("ataque_espectral", "espectro", "fijo_cambia_golpe")[paso % 3]
+            self.paleta_activa = "arcoiris" if paso % 2 == 0 else "tropical"
+            self.filtro_frecuencia = "musical"
+            self.criterio_disparo = "flujo_espectral" if m_f > 0.20 else "cada_4_golpes"
             self.curva_respuesta = "dinamica"
+            self.distribucion_salidas = ("personalizado_por_tira", "intercalado_1a1", "bandas_6")[paso % 3]
             self.flash_blanco_golpe = False
-            self.velocidad_caida = 0.82
+            self.velocidad_caida = 0.81
+            self.cooldown_cambio_ms = 250
+            self.brillo_minimo = 5
 
-        self._autodj_detalle = f"{self.modo_reactivo} | {self.paleta_activa} | {int(round(bpm))} BPM"
+        self._autodj_perfil = perfil
+        self._reglas_auto_dj = self._construir_reglas_auto_dj(perfil)
+        self._autodj_revision += 1
+        self._autodj_detalle = (
+            f"{self.modo_reactivo} | {self.filtro_frecuencia} | {self.criterio_disparo} | "
+            f"{self.distribucion_salidas} | {int(round(bpm))} BPM"
+        )
 
     def _enviar_al_motor(self, r, g, b, w, bandas6, bandas_dict=None, ahora_ms=0.0):
         salidas = self.motor_dmx.salidas_activas_efecto or [1]
@@ -895,7 +1047,11 @@ class CapturadorAudioSistema:
             return
 
         if self.distribucion_salidas == "personalizado_por_tira" and bandas_dict is not None:
-            reglas = self.motor_dmx.configuracion.get("reglas_salidas", [])
+            reglas = (
+                self._reglas_auto_dj
+                if (self.auto_dj_activo and self._reglas_auto_dj)
+                else self.motor_dmx.configuracion.get("reglas_salidas", [])
+            )
             paleta = self._obtener_paleta()
             mapa = {}
             for idx in range(6):

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LuzRitmo — Control DMX512 y Música</title>
-  <link rel="stylesheet" href="/css/estilos.css?v=12" />
+  <link rel="stylesheet" href="/css/estilos.css?v=13" />
 </head>
 <body>
   <div class="contenedor-app">
@@ -129,6 +129,7 @@
               <button id="btnDefaultModoPrueba" class="btn-modo-prueba">Ver Simulador 6 Tiras</button>
               <button id="btnDefaultAudioPC" class="btn-morado">Escuchar Spotify / PC</button>
               <button id="btnDefaultDemoMusica" class="btn-secundario">Probar con Musica Demo</button>
+              <button id="btnRestaurarDefault" class="btn-restaurar" title="Regresa TODOS los controles, efectos, audio y 6 tiras a sus valores equilibrados de fabrica">Restaurar Default</button>
             </div>
           </div>
 
@@ -366,6 +367,7 @@
               <button class="btn-preset-audio" data-preset-audio="directo">MP3 / Spotify</button>
               <button class="btn-preset-audio" data-preset-audio="fiesta">Fiesta Fuerte</button>
               <button class="btn-preset-audio" data-preset-audio="aplausos">Aplausos</button>
+              <button id="btnRestaurarDefaultAudio" class="btn-restaurar mini" title="Restaura todos los controles y las 6 tiras a sus valores default de fabrica">Restaurar Default</button>
             </div>
 
             <canvas id="canvasEspectro" width="600" height="150"></canvas>
@@ -557,7 +559,10 @@
               <h2>3. Personalización Individual y por Conjuntos (6 Tiras / Salidas)</h2>
               <p class="ayuda-mini">Configura cada salida por separado (ej. OUT 1-2 solo Bajos en color fijo, OUT 3-4 Medios, OUT 5-6 Agudos o luz ambiental fija).</p>
             </div>
-            <button id="btnUsarMatrizTiras" class="btn-acento">✓ Activar Modo por Tira</button>
+            <div class="cabecera-tiras-acciones">
+              <span id="badgeAutoDjTiras" class="pill-autodj-tiras oculto">Controlado por Auto-DJ</span>
+              <button id="btnUsarMatrizTiras" class="btn-acento">Activar Modo por Tira</button>
+            </div>
           </div>
 
           <!-- Presets de combinaciones rápidas (1 clic) -->
@@ -987,7 +992,7 @@
 
   <div id="toastLuzRitmo" class="toast-notificacion oculto" role="status" aria-live="polite"></div>
 
-  <script src="/js/motor_audio.js?v=12"></script>
-  <script src="/js/aplicacion.js?v=12"></script>
+  <script src="/js/motor_audio.js?v=13"></script>
+  <script src="/js/aplicacion.js?v=13"></script>
 </body>
 </html>

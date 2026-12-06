@@ -1798,6 +1798,44 @@ button:active:not(:disabled) {
   font-family: Consolas, monospace;
 }
 
+.btn-restaurar {
+  background-color: var(--fondo-tarjeta);
+  color: var(--texto);
+  border: 1px solid var(--texto-tenue);
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-restaurar.mini {
+  padding: 5px 9px;
+  font-size: 0.75rem;
+}
+
+.btn-restaurar:hover {
+  border-color: var(--aviso);
+  color: var(--aviso);
+}
+
+.cabecera-tiras-acciones {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pill-autodj-tiras {
+  background-color: #102a22;
+  color: #34d399;
+  border: 1px solid #059669;
+  border-radius: 6px;
+  padding: 4px 9px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
