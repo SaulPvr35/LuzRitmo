@@ -87,10 +87,21 @@ class MotorDMX:
         # Modo actual: "manual", "efecto", "audio", "secuencia"
         self.modo_actual = "manual"
         self.efecto_actual = "ninguno"
+        self.efecto_secundario = "ninguno"
+        self.modo_mezcla_efectos = "maximo"  # "maximo", "promedio", "sumar", "alternar_tiras"
+        self.intensidad_efecto_secundario = 60
         self.velocidad_efecto = 50
         self.color_efecto_primario = "#ff0066"
         self.color_efecto_secundario = "#0088ff"
         self.salidas_activas_efecto = [1]
+
+        # Modo MIX automático de diseños sin música
+        self.mix_efectos_activo = False
+        self.mix_intervalo_seg = 15
+        self.mix_categoria = "todos"
+        self._ultimo_cambio_mix = time.perf_counter()
+        self._trama_previa_mix = None
+        self._inicio_fade_mix = 0.0
 
         # Estado del secuenciador (Chaser)
         self.secuencia_activa_id = None
@@ -147,6 +158,8 @@ class MotorDMX:
         with self._candado_estado:
             self.modo_actual = "manual"
             self.efecto_actual = "ninguno"
+            self.efecto_secundario = "ninguno"
+            self.mix_efectos_activo = False
             self.secuencia_activa_id = None
             for clave_canal, valor in diccionario_canales.items():
                 numero = int(clave_canal)
@@ -208,12 +221,16 @@ class MotorDMX:
         salidas_destino=None,
         color_primario=None,
         color_secundario=None,
+        efecto_secundario=None,
+        modo_mezcla=None,
+        intensidad_secundario=None,
     ):
         with self._candado_estado:
             self.secuencia_activa_id = None
             if nombre_efecto == "ninguno":
                 self.modo_actual = "manual"
                 self.efecto_actual = "ninguno"
+                self.mix_efectos_activo = False
             else:
                 self.modo_actual = "efecto"
                 self.efecto_actual = nombre_efecto
@@ -227,6 +244,60 @@ class MotorDMX:
                 self.color_efecto_primario = str(color_primario)
             if color_secundario:
                 self.color_efecto_secundario = str(color_secundario)
+            if efecto_secundario is not None:
+                self.efecto_secundario = str(efecto_secundario)
+            if modo_mezcla in ("maximo", "promedio", "sumar", "alternar_tiras"):
+                self.modo_mezcla_efectos = modo_mezcla
+            if intensidad_secundario is not None:
+                self.intensidad_efecto_secundario = max(0, min(100, int(intensidad_secundario)))
+
+    def configurar_mix_efectos(self, activo, intervalo_seg=None, categoria=None):
+        with self._candado_estado:
+            self.mix_efectos_activo = bool(activo)
+            if intervalo_seg is not None:
+                self.mix_intervalo_seg = max(5, min(120, int(intervalo_seg)))
+            if categoria in ("todos", "fiesta", "chill", "multitira"):
+                self.mix_categoria = categoria
+            if self.mix_efectos_activo:
+                self.secuencia_activa_id = None
+                self.modo_actual = "efecto"
+                self._ultimo_cambio_mix = time.perf_counter()
+                if self.efecto_actual == "ninguno":
+                    pool = self._obtener_pool_mix()
+                    self.efecto_actual = pool[0]
+
+    def _obtener_pool_mix(self):
+        pools = {
+            "fiesta": [
+                "fiesta", "discoteca", "estrobo", "policia", "persecucion",
+                "intercalado_secuencial", "intercalado_pares", "intercalado_pingpong",
+                "rebotar_doble", "estrobo_alterno", "cascada_colores", "cometa_cola",
+                "escaner_cylon", "duelo_mitades",
+            ],
+            "chill": [
+                "arcoiris", "respiracion", "oceano", "aurora", "atardecer",
+                "vaporwave", "semaforo_suave", "vela_calida", "ola_calida_fria",
+                "respiracion_desfasada", "estrella_centelleo", "arcoiris_simetrico",
+                "cortina_apertura",
+            ],
+            "multitira": [
+                "fijo_colores_propios", "intercalado_secuencial", "intercalado_pares",
+                "intercalado_pingpong", "cascada_colores", "estrella_centelleo",
+                "matrix_verde", "rebotar_doble", "persecucion", "cometa_cola",
+                "ola_calida_fria", "respiracion_desfasada", "estrobo_alterno",
+                "cortina_apertura", "escaner_cylon", "arcoiris_simetrico", "duelo_mitades",
+            ],
+        }
+        if self.mix_categoria in pools:
+            return pools[self.mix_categoria]
+        return [
+            "arcoiris", "respiracion", "vaporwave", "oceano", "aurora", "atardecer",
+            "fuego", "fiesta", "discoteca", "cascada_colores", "estrella_centelleo",
+            "matrix_verde", "rebotar_doble", "cometa_cola", "ola_calida_fria",
+            "respiracion_desfasada", "cortina_apertura", "escaner_cylon",
+            "arcoiris_simetrico", "duelo_mitades", "intercalado_pingpong",
+            "semaforo_suave", "vela_calida",
+        ]
 
     def configurar_salidas_activas(self, salidas_destino):
         with self._candado_estado:
@@ -256,6 +327,8 @@ class MotorDMX:
         with self._candado_estado:
             self.modo_actual = "manual"
             self.efecto_actual = "ninguno"
+            self.efecto_secundario = "ninguno"
+            self.mix_efectos_activo = False
             self.secuencia_activa_id = None
             self.override_temporal = "ninguno"
             self.canales_manuales = [0] * self.total_canales
@@ -348,10 +421,57 @@ class MotorDMX:
 
         return objetivo
 
-    # ==================== GENERADOR DE EFECTOS (12 EFECTOS) ====================
+    # ==================== GENERADOR DE EFECTOS SIN MUSICA (32 DISEÑOS + MEZCLA + MIX) ====================
 
     def _calcular_trama_efecto(self, ahora):
-        """Calcula los 24 canales para el efecto automático activo."""
+        """Calcula los 24 canales del diseño activo, soporta MIX automático y mezcla de 2 capas."""
+        if self.mix_efectos_activo and (ahora - self._ultimo_cambio_mix) >= self.mix_intervalo_seg:
+            self._ultimo_cambio_mix = ahora
+            self._trama_previa_mix = list(self.canales_salida)
+            self._inicio_fade_mix = ahora
+            pool = self._obtener_pool_mix()
+            candidatos = [e for e in pool if e != self.efecto_actual] or pool
+            self.efecto_actual = random.choice(candidatos)
+
+        trama_base = self._calcular_trama_un_efecto(self.efecto_actual, ahora)
+
+        if self.efecto_secundario and self.efecto_secundario != "ninguno" and self.efecto_secundario != self.efecto_actual:
+            trama_sec = self._calcular_trama_un_efecto(self.efecto_secundario, ahora)
+            peso = self.intensidad_efecto_secundario / 100.0
+            combinada = [0] * self.total_canales
+            if self.modo_mezcla_efectos == "alternar_tiras":
+                for s in range(6):
+                    ini = s * 4
+                    fuente = trama_base if (s % 2 == 0) else trama_sec
+                    esc_s = 1.0 if (s % 2 == 0) else peso
+                    for k in range(4):
+                        combinada[ini + k] = min(255, int(fuente[ini + k] * esc_s))
+            elif self.modo_mezcla_efectos == "promedio":
+                for i in range(self.total_canales):
+                    combinada[i] = min(255, int(trama_base[i] * (1.0 - peso * 0.5) + trama_sec[i] * (peso * 0.5)))
+            elif self.modo_mezcla_efectos == "sumar":
+                for i in range(self.total_canales):
+                    combinada[i] = min(255, int(trama_base[i] + trama_sec[i] * peso))
+            else:
+                for i in range(self.total_canales):
+                    combinada[i] = min(255, max(trama_base[i], int(trama_sec[i] * peso)))
+            trama_base = combinada
+
+        if self._trama_previa_mix is not None:
+            dt_fade = ahora - self._inicio_fade_mix
+            if dt_fade < 1.2:
+                prog = dt_fade / 1.2
+                trama_base = [
+                    int(self._trama_previa_mix[i] * (1.0 - prog) + trama_base[i] * prog)
+                    for i in range(self.total_canales)
+                ]
+            else:
+                self._trama_previa_mix = None
+
+        return trama_base
+
+    def _calcular_trama_un_efecto(self, nombre_efecto, ahora):
+        """Calcula los 24 canales para un diseño/efecto automático individual."""
         tiempo = ahora - self._tiempo_inicio
         factor_vel = (0.15 + (self.velocidad_efecto / 100.0) * 3.5) * (self.bpm / 120.0)
         p_r, p_g, p_b = _hex_a_rgb(self.color_efecto_primario)
@@ -363,7 +483,7 @@ class MotorDMX:
             ["#ff0033", "#0066ff", "#00ff66", "#ffaa00", "#cc00ff", "#00ffff"],
         )
 
-        if self.efecto_actual == "fijo_colores_propios":
+        if nombre_efecto == "fijo_colores_propios":
             base = [0] * self.total_canales
             for num_s in self.salidas_activas_efecto or [1]:
                 idx = (num_s - 1) * 4
@@ -371,7 +491,7 @@ class MotorDMX:
                 base[idx], base[idx + 1], base[idx + 2], base[idx + 3] = cr, cg, cb, 0
             return base
 
-        if self.efecto_actual == "intercalado_secuencial":
+        if nombre_efecto == "intercalado_secuencial":
             base = [0] * self.total_canales
             salidas = self.salidas_activas_efecto or [1]
             indice_activo = int(tiempo * factor_vel * 2.0) % len(salidas)
@@ -381,7 +501,7 @@ class MotorDMX:
             base[idx], base[idx + 1], base[idx + 2], base[idx + 3] = cr, cg, cb, 0
             return base
 
-        if self.efecto_actual == "intercalado_pares":
+        if nombre_efecto == "intercalado_pares":
             base = [0] * self.total_canales
             salidas = self.salidas_activas_efecto or [1]
             turno_par = int(tiempo * factor_vel * 1.8) % 2
@@ -392,7 +512,7 @@ class MotorDMX:
                     base[idx], base[idx + 1], base[idx + 2], base[idx + 3] = cr, cg, cb, 0
             return base
 
-        if self.efecto_actual == "intercalado_pingpong":
+        if nombre_efecto == "intercalado_pingpong":
             base = [0] * self.total_canales
             salidas = self.salidas_activas_efecto or [1]
             if len(salidas) == 1:
@@ -405,7 +525,164 @@ class MotorDMX:
             base[idx], base[idx + 1], base[idx + 2], base[idx + 3] = cr, cg, cb, 0
             return base
 
-        if self.efecto_actual == "persecucion":
+        if nombre_efecto == "cascada_colores":
+            base = [0] * self.total_canales
+            salidas = self.salidas_activas_efecto or [1]
+            for pos, num_s in enumerate(salidas):
+                tono = (tiempo * factor_vel * 0.18 + pos * (1.0 / max(1, len(salidas)))) % 1.0
+                rf, gf, bf = colorsys.hsv_to_rgb(tono, 1.0, 1.0)
+                idx = (num_s - 1) * 4
+                base[idx], base[idx + 1], base[idx + 2], base[idx + 3] = int(rf * 255), int(gf * 255), int(bf * 255), 0
+            return base
+
+        if nombre_efecto == "estrella_centelleo":
+            base = [0] * self.total_canales
+            salidas = self.salidas_activas_efecto or [1]
+            for pos, num_s in enumerate(salidas):
+                destello = math.sin(tiempo * factor_vel * (2.3 + pos * 0.67) + pos * 1.9)
+                idx = (num_s - 1) * 4
+                if destello > 0.86:
+                    intens = (destello - 0.86) / 0.14
+                    base[idx] = int(min(255, s_r * 0.25 + p_r * intens))
+                    base[idx + 1] = int(min(255, s_g * 0.25 + p_g * intens))
+                    base[idx + 2] = int(min(255, s_b * 0.25 + p_b * intens))
+                    base[idx + 3] = int(220 * intens)
+                else:
+                    base[idx], base[idx + 1], base[idx + 2], base[idx + 3] = int(s_r * 0.2), int(s_g * 0.2), int(s_b * 0.2), 0
+            return base
+
+        if nombre_efecto == "matrix_verde":
+            base = [0] * self.total_canales
+            salidas = self.salidas_activas_efecto or [1]
+            for pos, num_s in enumerate(salidas):
+                onda = (math.sin(tiempo * factor_vel * 2.4 - pos * 0.85) + 1.0) / 2.0
+                brillo = onda ** 2.5
+                idx = (num_s - 1) * 4
+                base[idx] = 0
+                base[idx + 1] = int(brillo * 255)
+                base[idx + 2] = int(brillo * 45)
+                base[idx + 3] = int(120 * (brillo ** 4))
+            return base
+
+        if nombre_efecto == "rebotar_doble":
+            base = [0] * self.total_canales
+            pares_sim = [(1, 6), (2, 5), (3, 4), (2, 5)]
+            grupo_act = pares_sim[int(tiempo * factor_vel * 2.2) % len(pares_sim)]
+            for num_s in self.salidas_activas_efecto or [1]:
+                if num_s in grupo_act:
+                    idx = (num_s - 1) * 4
+                    cr, cg, cb = _hex_a_rgb(colores_propios[num_s - 1])
+                    base[idx], base[idx + 1], base[idx + 2], base[idx + 3] = cr, cg, cb, 0
+            return base
+
+        if nombre_efecto == "cometa_cola":
+            base = [0] * self.total_canales
+            salidas = self.salidas_activas_efecto or [1]
+            n_s = len(salidas)
+            cabeza = (tiempo * factor_vel * 2.2) % n_s
+            for pos, num_s in enumerate(salidas):
+                dist = (cabeza - pos) % n_s
+                brillo = max(0.0, 1.0 - dist / max(1.5, n_s * 0.6)) ** 2.0
+                idx = (num_s - 1) * 4
+                base[idx] = int(p_r * brillo)
+                base[idx + 1] = int(p_g * brillo)
+                base[idx + 2] = int(p_b * brillo)
+                base[idx + 3] = int(160 * (brillo ** 3))
+            return base
+
+        if nombre_efecto == "ola_calida_fria":
+            base = [0] * self.total_canales
+            salidas = self.salidas_activas_efecto or [1]
+            for pos, num_s in enumerate(salidas):
+                onda = (math.sin(tiempo * factor_vel * 1.1 - pos * 0.9) + 1.0) / 2.0
+                idx = (num_s - 1) * 4
+                base[idx] = int(p_r * onda + s_r * (1.0 - onda))
+                base[idx + 1] = int(p_g * onda + s_g * (1.0 - onda))
+                base[idx + 2] = int(p_b * onda + s_b * (1.0 - onda))
+                base[idx + 3] = int(45 * onda)
+            return base
+
+        if nombre_efecto == "respiracion_desfasada":
+            base = [0] * self.total_canales
+            salidas = self.salidas_activas_efecto or [1]
+            for pos, num_s in enumerate(salidas):
+                onda = (math.sin(tiempo * factor_vel * 1.4 + pos * 1.05) + 1.0) / 2.0
+                br = 0.08 + 0.92 * (onda ** 1.6)
+                cr, cg, cb = _hex_a_rgb(colores_propios[num_s - 1])
+                idx = (num_s - 1) * 4
+                base[idx], base[idx + 1], base[idx + 2], base[idx + 3] = int(cr * br), int(cg * br), int(cb * br), 0
+            return base
+
+        if nombre_efecto == "estrobo_alterno":
+            base = [0] * self.total_canales
+            salidas = self.salidas_activas_efecto or [1]
+            frec = 2.0 + (self.velocidad_efecto / 100.0) * 10.0
+            fase_t = tiempo * frec
+            if (fase_t % 1.0) < 0.32:
+                num_s = salidas[int(fase_t) % len(salidas)]
+                cr, cg, cb = _hex_a_rgb(colores_propios[num_s - 1])
+                idx = (num_s - 1) * 4
+                base[idx], base[idx + 1], base[idx + 2], base[idx + 3] = cr, cg, cb, 210
+            return base
+
+        if nombre_efecto == "cortina_apertura":
+            base = [0] * self.total_canales
+            salidas = self.salidas_activas_efecto or [1]
+            centro = (len(salidas) - 1) / 2.0
+            apertura = ((math.sin(tiempo * factor_vel * 1.2) + 1.0) / 2.0) * (centro + 1.1)
+            for pos, num_s in enumerate(salidas):
+                dist = abs(pos - centro)
+                br = max(0.0, min(1.0, apertura - dist + 0.35))
+                idx = (num_s - 1) * 4
+                base[idx] = int((p_r * br + s_r * (1.0 - br)) * br)
+                base[idx + 1] = int((p_g * br + s_g * (1.0 - br)) * br)
+                base[idx + 2] = int((p_b * br + s_b * (1.0 - br)) * br)
+                base[idx + 3] = int(50 * (br ** 2))
+            return base
+
+        if nombre_efecto == "escaner_cylon":
+            base = [0] * self.total_canales
+            salidas = self.salidas_activas_efecto or [1]
+            n_s = len(salidas)
+            pos_haz = ((math.sin(tiempo * factor_vel * 1.65) + 1.0) / 2.0) * max(0, n_s - 1)
+            for pos, num_s in enumerate(salidas):
+                dist = abs(pos - pos_haz)
+                br = max(0.0, 1.0 - dist * 0.72) ** 2.0
+                idx = (num_s - 1) * 4
+                base[idx] = int(p_r * br)
+                base[idx + 1] = int(p_g * br)
+                base[idx + 2] = int(p_b * br)
+                base[idx + 3] = int(110 * (br ** 3))
+            return base
+
+        if nombre_efecto == "arcoiris_simetrico":
+            base = [0] * self.total_canales
+            salidas = self.salidas_activas_efecto or [1]
+            centro = (len(salidas) - 1) / 2.0
+            for pos, num_s in enumerate(salidas):
+                dist = abs(pos - centro)
+                tono = (tiempo * factor_vel * 0.16 - dist * 0.14) % 1.0
+                rf, gf, bf = colorsys.hsv_to_rgb(tono, 1.0, 1.0)
+                idx = (num_s - 1) * 4
+                base[idx], base[idx + 1], base[idx + 2], base[idx + 3] = int(rf * 255), int(gf * 255), int(bf * 255), 0
+            return base
+
+        if nombre_efecto == "duelo_mitades":
+            base = [0] * self.total_canales
+            salidas = self.salidas_activas_efecto or [1]
+            mitad = max(1, len(salidas) // 2)
+            onda = (math.sin(tiempo * factor_vel * 1.8) + 1.0) / 2.0
+            for pos, num_s in enumerate(salidas):
+                es_izq = pos < mitad
+                br = onda if es_izq else (1.0 - onda)
+                idx = (num_s - 1) * 4
+                if es_izq:
+                    base[idx], base[idx + 1], base[idx + 2], base[idx + 3] = int(p_r * br), int(p_g * br), int(p_b * br), 0
+                else:
+                    base[idx], base[idx + 1], base[idx + 2], base[idx + 3] = int(s_r * br), int(s_g * br), int(s_b * br), 0
+            return base
+
+        if nombre_efecto == "persecucion":
             base = [0] * self.total_canales
             salidas = self.salidas_activas_efecto or [1]
             indice_activo = int(tiempo * factor_vel * 2.0) % len(salidas)
@@ -423,32 +700,32 @@ class MotorDMX:
         # Efectos RGBW estándar aplicados a las salidas seleccionadas
         r, g, b, w = 0, 0, 0, 0
 
-        if self.efecto_actual == "arcoiris":
+        if nombre_efecto == "arcoiris":
             tono = (tiempo * factor_vel * 0.16) % 1.0
             rf, gf, bf = colorsys.hsv_to_rgb(tono, 1.0, 1.0)
             r, g, b = int(rf * 255), int(gf * 255), int(bf * 255)
 
-        elif self.efecto_actual == "respiracion":
+        elif nombre_efecto == "respiracion":
             onda = (math.sin(tiempo * factor_vel * 1.4) + 1.0) / 2.0
             r = int((p_r * onda + s_r * (1.0 - onda)) * (0.2 + 0.8 * onda))
             g = int((p_g * onda + s_g * (1.0 - onda)) * (0.2 + 0.8 * onda))
             b = int((p_b * onda + s_b * (1.0 - onda)) * (0.2 + 0.8 * onda))
             w = int(onda * 40)
 
-        elif self.efecto_actual == "estrobo":
+        elif nombre_efecto == "estrobo":
             frecuencia_estrobo = 1.5 + (self.velocidad_efecto / 100.0) * 14.0
             encendido = (tiempo * frecuencia_estrobo) % 1.0 < 0.25
             if encendido:
                 r, g, b, w = p_r, p_g, p_b, 200
 
-        elif self.efecto_actual == "policia":
+        elif nombre_efecto == "policia":
             ciclo = (tiempo * factor_vel * 2.2) % 2.0
             if ciclo < 0.8:
                 r = 255 if (ciclo * 5) % 1.0 < 0.5 else 0
             elif 1.0 <= ciclo < 1.8:
                 b = 255 if ((ciclo - 1.0) * 5) % 1.0 < 0.5 else 0
 
-        elif self.efecto_actual == "fuego":
+        elif nombre_efecto == "fuego":
             parpadeo = 0.65 + 0.35 * math.sin(tiempo * factor_vel * 7.3) * math.cos(
                 tiempo * factor_vel * 3.1
             )
@@ -457,28 +734,28 @@ class MotorDMX:
             b = int(max(0, 8 * parpadeo))
             w = int(max(0, 18 * parpadeo))
 
-        elif self.efecto_actual == "oceano":
+        elif nombre_efecto == "oceano":
             onda1 = (math.sin(tiempo * factor_vel * 0.9) + 1.0) / 2.0
             onda2 = (math.cos(tiempo * factor_vel * 0.5) + 1.0) / 2.0
             g = int(80 + onda1 * 140)
             b = int(140 + onda2 * 115)
             w = int(onda1 * 30)
 
-        elif self.efecto_actual == "aurora":
+        elif nombre_efecto == "aurora":
             o1 = (math.sin(tiempo * factor_vel * 0.7) + 1.0) / 2.0
             o2 = (math.sin(tiempo * factor_vel * 0.43 + 1.7) + 1.0) / 2.0
             r = int(o2 * 110)
             g = int(90 + o1 * 165)
             b = int(120 + (1.0 - o1) * 135)
 
-        elif self.efecto_actual == "atardecer":
+        elif nombre_efecto == "atardecer":
             onda = (math.sin(tiempo * factor_vel * 0.55) + 1.0) / 2.0
             r = 255
             g = int(45 + onda * 115)
             b = int((1.0 - onda) * 95)
             w = int(onda * 45)
 
-        elif self.efecto_actual == "tormenta":
+        elif nombre_efecto == "tormenta":
             if ahora >= self._proximo_relampago:
                 self._brillo_relampago = 1.0
                 espera = max(0.3, (2.8 - (self.velocidad_efecto / 100.0) * 2.2) * random.uniform(0.5, 1.5))
@@ -491,7 +768,7 @@ class MotorDMX:
             else:
                 r, g, b, w = 5, 12, 40, 0
 
-        elif self.efecto_actual == "latido":
+        elif nombre_efecto == "latido":
             fase = (tiempo * factor_vel * 1.1) % 1.0
             if fase < 0.12:
                 pulso = math.sin((fase / 0.12) * math.pi)
@@ -501,7 +778,7 @@ class MotorDMX:
                 pulso = 0.08
             r, g, b = int(p_r * pulso), int(p_g * pulso), int(p_b * pulso)
 
-        elif self.efecto_actual == "fiesta":
+        elif nombre_efecto == "fiesta":
             intervalo = max(0.12, 1.2 - (self.velocidad_efecto / 100.0) * 1.05)
             if ahora - self._ultimo_cambio_aleatorio >= intervalo:
                 self._ultimo_cambio_aleatorio = ahora
@@ -516,6 +793,42 @@ class MotorDMX:
                 ]
                 self._color_aleatorio_actual = random.choice(paleta)
             r, g, b, w = self._color_aleatorio_actual
+
+        elif nombre_efecto == "vaporwave":
+            o1 = (math.sin(tiempo * factor_vel * 0.65) + 1.0) / 2.0
+            o2 = (math.cos(tiempo * factor_vel * 0.45) + 1.0) / 2.0
+            r = int(255 * o1)
+            g = int(190 * (1.0 - o1) * o2)
+            b = int(160 + 95 * o2)
+
+        elif nombre_efecto == "discoteca":
+            paso = int(tiempo * factor_vel * 3.0)
+            colores_disco = [
+                (255, 0, 110, 0),
+                (0, 220, 255, 0),
+                (255, 200, 0, 0),
+                (140, 0, 255, 0),
+                (0, 255, 110, 0),
+                (255, 255, 255, 220),
+            ]
+            r, g, b, w = colores_disco[paso % len(colores_disco)]
+
+        elif nombre_efecto == "semaforo_suave":
+            onda = (math.sin(tiempo * factor_vel * 0.4) + 1.0) / 2.0
+            r = int(255 * onda)
+            g = int(125 * onda + 60 * (1.0 - onda))
+            b = int(255 * (1.0 - onda))
+            w = int(60 * onda)
+
+        elif nombre_efecto == "vela_calida":
+            titileo = 0.72 + 0.28 * (
+                0.6 * math.sin(tiempo * factor_vel * 4.7)
+                + 0.4 * math.cos(tiempo * factor_vel * 9.3)
+            )
+            r = int(min(255, 255 * titileo))
+            g = int(min(255, 118 * titileo))
+            b = int(max(0, 12 * titileo))
+            w = int(min(255, 95 * titileo))
 
         base = [0] * self.total_canales
         for num_salida in self.salidas_activas_efecto:
@@ -918,10 +1231,21 @@ class MotorDMX:
 
     def obtener_estado_completo(self):
         with self._candado_estado:
+            restante_mix = 0
+            if self.mix_efectos_activo:
+                transc = time.perf_counter() - self._ultimo_cambio_mix
+                restante_mix = max(0, int(math.ceil(self.mix_intervalo_seg - transc)))
             return {
                 "hardware": self.interfaz.obtener_estado(),
                 "modo": self.modo_actual,
                 "efecto": self.efecto_actual,
+                "efecto_secundario": self.efecto_secundario,
+                "modo_mezcla_efectos": self.modo_mezcla_efectos,
+                "intensidad_efecto_secundario": self.intensidad_efecto_secundario,
+                "mix_efectos_activo": self.mix_efectos_activo,
+                "mix_intervalo_seg": self.mix_intervalo_seg,
+                "mix_categoria": self.mix_categoria,
+                "mix_segundos_restantes": restante_mix,
                 "velocidad_efecto": self.velocidad_efecto,
                 "color_efecto_primario": self.color_efecto_primario,
                 "color_efecto_secundario": self.color_efecto_secundario,

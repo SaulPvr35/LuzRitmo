@@ -153,6 +153,16 @@ class ManejadorWebSocketDMX(tornado.websocket.WebSocketHandler):
                 datos.get("salidas"),
                 datos.get("color_primario"),
                 datos.get("color_secundario"),
+                datos.get("efecto_secundario"),
+                datos.get("modo_mezcla"),
+                datos.get("intensidad_secundario"),
+            )
+        elif accion == "mix_efectos":
+            self._detener_audio_sistema_si_activo()
+            self.motor_dmx.configurar_mix_efectos(
+                datos.get("activo", False),
+                datos.get("intervalo_seg"),
+                datos.get("categoria"),
             )
         elif accion == "salidas_activas":
             self.motor_dmx.configurar_salidas_activas(datos.get("salidas", [1]))

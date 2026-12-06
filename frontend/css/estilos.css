@@ -1021,3 +1021,286 @@ input[type="range"] { accent-color: var(--primario); cursor: pointer; }
   gap: 3px;
 }
 
+/* === MODOS SIN MUSICA: AMBIENTES 1-CLIC, MIX, COMBINADOR Y ANIMACIONES FLAT === */
+.bloque-ambientes-sin-musica {
+  margin-bottom: 14px;
+}
+
+.grid-ambientes-rapidos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.tarjeta-ambiente {
+  background-color: var(--fondo-tarjeta);
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  padding: 10px 11px;
+  color: var(--texto);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  transition: border-color 0.15s ease, transform 0.14s ease;
+}
+
+.tarjeta-ambiente:hover {
+  border-color: var(--borde-activo);
+  transform: translateY(-2px);
+}
+
+.tarjeta-ambiente.activo {
+  border-color: var(--acento);
+  background-color: var(--fondo-input);
+  box-shadow: inset 0 0 0 1px var(--acento);
+}
+
+.tarjeta-ambiente strong { font-size: 0.84rem; }
+.tarjeta-ambiente small { font-size: 0.7rem; color: var(--texto-tenue); }
+
+.panel-mix-combinador {
+  background-color: var(--fondo-tarjeta);
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  padding: 11px 13px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bloque-mix,
+.bloque-combinador {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.8rem;
+}
+
+.bloque-combinador {
+  padding-top: 9px;
+  border-top: 1px solid var(--borde);
+}
+
+.etiqueta-combinador { font-weight: 700; color: var(--texto); }
+
+.campo-inline-mix {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--texto-tenue);
+}
+
+.input-num-mini {
+  width: 56px;
+  background-color: var(--fondo-input);
+  color: var(--texto);
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.pill-metrica {
+  background-color: var(--fondo-input);
+  border: 1px solid var(--borde);
+  color: var(--texto);
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-family: Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+#btnMixEfectos.activo {
+  background-color: var(--primario);
+  color: #ffffff;
+}
+
+.cabecera-filtro-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.pills-filtro {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pill-filtro {
+  background-color: var(--fondo-input);
+  color: var(--texto-tenue);
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pill-filtro:hover { color: var(--texto); border-color: var(--borde-activo); }
+.pill-filtro.activo { background-color: var(--primario); color: #ffffff; border-color: var(--primario); }
+
+/* Mini barras LED flat animadas (cero gradientes) */
+.tarjeta-efecto { transition: border-color 0.16s ease, transform 0.14s ease, background-color 0.16s ease; }
+.tarjeta-efecto:hover { transform: translateY(-2px); }
+
+.preview-leds {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  width: 100%;
+  max-width: 108px;
+  padding: 4px 5px;
+  background-color: #0c0f17;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  margin-bottom: 4px;
+  opacity: 0.8;
+  transition: opacity 0.16s ease;
+}
+
+.tarjeta-efecto:hover .preview-leds,
+.tarjeta-efecto.activo .preview-leds,
+.tarjeta-ambiente:hover .preview-leds,
+.tarjeta-ambiente.activo .preview-leds { opacity: 1; }
+
+.preview-leds i { display: block; height: 7px; border-radius: 3px; background-color: #3a4258; }
+
+@keyframes anim-arcoiris { 0%, 100% { background-color: #ff2a55; } 20% { background-color: #ff9900; } 40% { background-color: #18e070; } 60% { background-color: #00ccff; } 80% { background-color: #9b4dff; } }
+@keyframes anim-respiracion { 0%, 100% { background-color: #ff0066; opacity: 0.25; } 50% { background-color: #0088ff; opacity: 1; } }
+@keyframes anim-estrobo { 0%, 62%, 100% { background-color: #202636; } 68%, 82% { background-color: #ffffff; } }
+@keyframes anim-policia-r { 0%, 45% { background-color: #ff1e38; } 50%, 100% { background-color: #1f2536; } }
+@keyframes anim-policia-b { 0%, 45% { background-color: #1f2536; } 50%, 100% { background-color: #1e78ff; } }
+@keyframes anim-fuego { 0%, 100% { background-color: #ff3b00; opacity: 0.75; } 35% { background-color: #ff8c00; opacity: 1; } 70% { background-color: #ffd000; opacity: 0.85; } }
+@keyframes anim-oceano { 0%, 100% { background-color: #0055ff; } 50% { background-color: #00e0c6; } }
+@keyframes anim-aurora { 0%, 100% { background-color: #00d98b; } 50% { background-color: #7b4dff; } }
+@keyframes anim-atardecer { 0%, 100% { background-color: #ff4500; } 50% { background-color: #ff0088; } }
+@keyframes anim-tormenta { 0%, 76%, 84%, 100% { background-color: #12224d; } 79%, 82% { background-color: #ffffff; } }
+@keyframes anim-latido { 0%, 100% { background-color: #ff0055; opacity: 0.2; } 12% { background-color: #ff0055; opacity: 1; } 22% { background-color: #ff0055; opacity: 0.25; } 32% { background-color: #ff4488; opacity: 0.9; } 48% { background-color: #ff0055; opacity: 0.2; } }
+@keyframes anim-chase { 0%, 100% { background-color: #ff0066; opacity: 1; } 22% { background-color: #0088ff; opacity: 0.35; } 38%, 92% { background-color: #1f2536; opacity: 0.4; } }
+@keyframes anim-fiesta { 0% { background-color: #ff0055; } 25% { background-color: #00e676; } 50% { background-color: #00aaff; } 75% { background-color: #ffbb00; } 100% { background-color: #b400ff; } }
+@keyframes anim-vapor { 0%, 100% { background-color: #ff2299; } 50% { background-color: #00e5ff; } }
+@keyframes anim-matrix { 0%, 100% { background-color: #0d2b1b; } 45% { background-color: #00ff6a; } 65% { background-color: #88ffbb; } }
+@keyframes anim-estrella { 0%, 78%, 100% { background-color: #203055; } 88% { background-color: #ffffff; } }
+@keyframes anim-semaforo { 0%, 100% { background-color: #ff9922; } 50% { background-color: #2288ff; } }
+@keyframes anim-vela { 0%, 100% { background-color: #ff8822; opacity: 0.72; } 50% { background-color: #ffbe55; opacity: 1; } }
+
+.preview-ef-arcoiris i { animation: anim-arcoiris 3.2s linear infinite; }
+.preview-ef-respiracion i { animation: anim-respiracion 2.6s ease-in-out infinite; }
+.preview-ef-estrobo i { animation: anim-estrobo 0.8s steps(1) infinite; }
+.preview-ef-policia i:nth-child(-n+3) { animation: anim-policia-r 0.9s steps(1) infinite; }
+.preview-ef-policia i:nth-child(n+4) { animation: anim-policia-b 0.9s steps(1) infinite; }
+.preview-ef-fuego i { animation: anim-fuego 1.1s ease-in-out infinite; }
+.preview-ef-fuego i:nth-child(2n) { animation-delay: 0.35s; }
+.preview-ef-oceano i { animation: anim-oceano 2.8s ease-in-out infinite; }
+.preview-ef-oceano i:nth-child(even) { animation-delay: 0.6s; }
+.preview-ef-aurora i { animation: anim-aurora 3.2s ease-in-out infinite; }
+.preview-ef-aurora i:nth-child(2n) { animation-delay: 0.8s; }
+.preview-ef-atardecer i { animation: anim-atardecer 3s ease-in-out infinite; }
+.preview-ef-tormenta i { animation: anim-tormenta 2.2s linear infinite; }
+.preview-ef-latido i { animation: anim-latido 1.4s ease-in-out infinite; }
+.preview-ef-fiesta i { animation: anim-fiesta 1.6s steps(1) infinite; }
+.preview-ef-discoteca i { animation: anim-fiesta 0.9s steps(1) infinite; }
+.preview-ef-discoteca i:nth-child(odd) { animation-delay: 0.25s; }
+.preview-ef-vaporwave i { animation: anim-vapor 2.6s ease-in-out infinite; }
+.preview-ef-semaforo_suave i { animation: anim-semaforo 3.4s ease-in-out infinite; }
+.preview-ef-vela_calida i { animation: anim-vela 1.5s ease-in-out infinite; }
+.preview-ef-blanco_calido i { background-color: #fff2d6; }
+.preview-ef-fijo_colores_propios i:nth-child(1) { background-color: #ff0033; }
+.preview-ef-fijo_colores_propios i:nth-child(2) { background-color: #0066ff; }
+.preview-ef-fijo_colores_propios i:nth-child(3) { background-color: #00ff66; }
+.preview-ef-fijo_colores_propios i:nth-child(4) { background-color: #ffaa00; }
+.preview-ef-fijo_colores_propios i:nth-child(5) { background-color: #cc00ff; }
+.preview-ef-fijo_colores_propios i:nth-child(6) { background-color: #00ffff; }
+
+.preview-ef-persecucion i, .preview-ef-intercalado_secuencial i, .preview-ef-cometa_cola i { animation: anim-chase 1.8s linear infinite; }
+.preview-ef-persecucion i:nth-child(2), .preview-ef-intercalado_secuencial i:nth-child(2), .preview-ef-cometa_cola i:nth-child(2) { animation-delay: 0.3s; }
+.preview-ef-persecucion i:nth-child(3), .preview-ef-intercalado_secuencial i:nth-child(3), .preview-ef-cometa_cola i:nth-child(3) { animation-delay: 0.6s; }
+.preview-ef-persecucion i:nth-child(4), .preview-ef-intercalado_secuencial i:nth-child(4), .preview-ef-cometa_cola i:nth-child(4) { animation-delay: 0.9s; }
+.preview-ef-persecucion i:nth-child(5), .preview-ef-intercalado_secuencial i:nth-child(5), .preview-ef-cometa_cola i:nth-child(5) { animation-delay: 1.2s; }
+.preview-ef-persecucion i:nth-child(6), .preview-ef-intercalado_secuencial i:nth-child(6), .preview-ef-cometa_cola i:nth-child(6) { animation-delay: 1.5s; }
+
+.preview-ef-intercalado_pares i:nth-child(odd) { animation: anim-policia-r 1.1s steps(1) infinite; }
+.preview-ef-intercalado_pares i:nth-child(even) { animation: anim-policia-b 1.1s steps(1) infinite; }
+
+.preview-ef-intercalado_pingpong i, .preview-ef-escaner_cylon i { animation: anim-chase 1.8s ease-in-out infinite alternate; }
+.preview-ef-intercalado_pingpong i:nth-child(2), .preview-ef-escaner_cylon i:nth-child(2) { animation-delay: 0.25s; }
+.preview-ef-intercalado_pingpong i:nth-child(3), .preview-ef-escaner_cylon i:nth-child(3) { animation-delay: 0.5s; }
+.preview-ef-intercalado_pingpong i:nth-child(4), .preview-ef-escaner_cylon i:nth-child(4) { animation-delay: 0.75s; }
+.preview-ef-intercalado_pingpong i:nth-child(5), .preview-ef-escaner_cylon i:nth-child(5) { animation-delay: 1.0s; }
+.preview-ef-intercalado_pingpong i:nth-child(6), .preview-ef-escaner_cylon i:nth-child(6) { animation-delay: 1.25s; }
+
+.preview-ef-cascada_colores i { animation: anim-arcoiris 2.4s linear infinite; }
+.preview-ef-cascada_colores i:nth-child(2) { animation-delay: 0.35s; }
+.preview-ef-cascada_colores i:nth-child(3) { animation-delay: 0.7s; }
+.preview-ef-cascada_colores i:nth-child(4) { animation-delay: 1.05s; }
+.preview-ef-cascada_colores i:nth-child(5) { animation-delay: 1.4s; }
+.preview-ef-cascada_colores i:nth-child(6) { animation-delay: 1.75s; }
+
+.preview-ef-arcoiris_simetrico i:nth-child(3), .preview-ef-arcoiris_simetrico i:nth-child(4) { animation: anim-arcoiris 2.4s linear infinite; }
+.preview-ef-arcoiris_simetrico i:nth-child(2), .preview-ef-arcoiris_simetrico i:nth-child(5) { animation: anim-arcoiris 2.4s linear infinite 0.45s; }
+.preview-ef-arcoiris_simetrico i:nth-child(1), .preview-ef-arcoiris_simetrico i:nth-child(6) { animation: anim-arcoiris 2.4s linear infinite 0.9s; }
+
+.preview-ef-estrella_centelleo i { animation: anim-estrella 2.1s ease-in-out infinite; }
+.preview-ef-estrella_centelleo i:nth-child(2) { animation-delay: 0.9s; }
+.preview-ef-estrella_centelleo i:nth-child(3) { animation-delay: 0.3s; }
+.preview-ef-estrella_centelleo i:nth-child(4) { animation-delay: 1.4s; }
+.preview-ef-estrella_centelleo i:nth-child(5) { animation-delay: 0.6s; }
+.preview-ef-estrella_centelleo i:nth-child(6) { animation-delay: 1.7s; }
+
+.preview-ef-matrix_verde i { animation: anim-matrix 1.8s ease-in-out infinite; }
+.preview-ef-matrix_verde i:nth-child(2) { animation-delay: 0.25s; }
+.preview-ef-matrix_verde i:nth-child(3) { animation-delay: 0.5s; }
+.preview-ef-matrix_verde i:nth-child(4) { animation-delay: 0.75s; }
+.preview-ef-matrix_verde i:nth-child(5) { animation-delay: 1.0s; }
+.preview-ef-matrix_verde i:nth-child(6) { animation-delay: 1.25s; }
+
+.preview-ef-rebotar_doble i:nth-child(1), .preview-ef-rebotar_doble i:nth-child(6) { animation: anim-chase 1.5s linear infinite; }
+.preview-ef-rebotar_doble i:nth-child(2), .preview-ef-rebotar_doble i:nth-child(5) { animation: anim-chase 1.5s linear infinite 0.5s; }
+.preview-ef-rebotar_doble i:nth-child(3), .preview-ef-rebotar_doble i:nth-child(4) { animation: anim-chase 1.5s linear infinite 1.0s; }
+
+.preview-ef-cortina_apertura i:nth-child(3), .preview-ef-cortina_apertura i:nth-child(4) { animation: anim-respiracion 2.0s ease-in-out infinite; }
+.preview-ef-cortina_apertura i:nth-child(2), .preview-ef-cortina_apertura i:nth-child(5) { animation: anim-respiracion 2.0s ease-in-out infinite 0.35s; }
+.preview-ef-cortina_apertura i:nth-child(1), .preview-ef-cortina_apertura i:nth-child(6) { animation: anim-respiracion 2.0s ease-in-out infinite 0.7s; }
+
+.preview-ef-duelo_mitades i:nth-child(-n+3) { animation: anim-respiracion 2.0s ease-in-out infinite; }
+.preview-ef-duelo_mitades i:nth-child(n+4) { animation: anim-respiracion 2.0s ease-in-out infinite 1.0s; }
+
+.preview-ef-ola_calida_fria i { animation: anim-semaforo 2.2s ease-in-out infinite; }
+.preview-ef-ola_calida_fria i:nth-child(2) { animation-delay: 0.25s; }
+.preview-ef-ola_calida_fria i:nth-child(3) { animation-delay: 0.5s; }
+.preview-ef-ola_calida_fria i:nth-child(4) { animation-delay: 0.75s; }
+.preview-ef-ola_calida_fria i:nth-child(5) { animation-delay: 1.0s; }
+.preview-ef-ola_calida_fria i:nth-child(6) { animation-delay: 1.25s; }
+
+.preview-ef-respiracion_desfasada i { animation: anim-respiracion 2.4s ease-in-out infinite; }
+.preview-ef-respiracion_desfasada i:nth-child(2) { animation-delay: 0.4s; }
+.preview-ef-respiracion_desfasada i:nth-child(3) { animation-delay: 0.8s; }
+.preview-ef-respiracion_desfasada i:nth-child(4) { animation-delay: 1.2s; }
+.preview-ef-respiracion_desfasada i:nth-child(5) { animation-delay: 1.6s; }
+.preview-ef-respiracion_desfasada i:nth-child(6) { animation-delay: 2.0s; }
+
+.preview-ef-estrobo_alterno i { animation: anim-estrobo 1.2s steps(1) infinite; }
+.preview-ef-estrobo_alterno i:nth-child(2) { animation-delay: 0.2s; }
+.preview-ef-estrobo_alterno i:nth-child(3) { animation-delay: 0.4s; }
+.preview-ef-estrobo_alterno i:nth-child(4) { animation-delay: 0.6s; }
+.preview-ef-estrobo_alterno i:nth-child(5) { animation-delay: 0.8s; }
+.preview-ef-estrobo_alterno i:nth-child(6) { animation-delay: 1.0s; }
+
+@media (max-width: 900px) {
+  .grid-ambientes-rapidos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LuzRitmo — Control DMX512 y Música</title>
-  <link rel="stylesheet" href="/css/estilos.css?v=8" />
+  <link rel="stylesheet" href="/css/estilos.css?v=17" />
 </head>
 <body>
   <div class="contenedor-app">
@@ -80,7 +80,7 @@
     <nav class="barra-pestanas">
       <button class="pestana activa" data-pestana="musica">🎵 Música + Luces</button>
       <button class="pestana" data-pestana="rgbw">🎨 RGBW y Escenas</button>
-      <button class="pestana" data-pestana="efectos">✨ Efectos (12)</button>
+      <button class="pestana" data-pestana="efectos">Disenos Sin Musica (32)</button>
       <button class="pestana" data-pestana="secuencias">🎬 Secuencias</button>
       <button class="pestana" data-pestana="consola24">🎚️ Consola 24CH</button>
       <button class="pestana" data-pestana="config">⚙️ Configuración</button>
@@ -416,11 +416,11 @@
         </div>
       </section>
 
-      <!-- ==================== PESTAÑA 3: EFECTOS AUTOMÁTICOS ==================== -->
+      <!-- ==================== PESTAÑA 3: DISENOS Y EFECTOS SIN MUSICA ==================== -->
       <section id="pestana-efectos" class="panel-pestana">
         <div class="tarjeta">
           <div class="cabecera-seccion">
-            <h2>Motor de Efectos Internos (12 Efectos)</h2>
+            <h2>Disenos y Patrones Sin Musica (32 Modos)</h2>
             <div class="controles-efecto-barra">
               <label class="color-efecto-tag">Primario <input type="color" id="colorEfectoPrimario" value="#ff0066" /></label>
               <label class="color-efecto-tag">Secundario <input type="color" id="colorEfectoSecundario" value="#0088ff" /></label>
@@ -431,62 +431,222 @@
             </div>
           </div>
 
+          <div class="bloque-ambientes-sin-musica">
+            <div class="cabecera-filtro-inline">
+              <h3>Ambientes Listos Sin Musica (1 clic)</h3>
+              <span class="badge-suave">Activan las 6 tiras automaticamente sin audio</span>
+            </div>
+            <div class="grid-ambientes-rapidos">
+              <button class="tarjeta-ambiente" data-ambiente="gamer_cyberpunk" data-preview="cascada_colores">
+                <strong>Gamer Cyberpunk</strong>
+                <small>Cascada neon + destellos estrella</small>
+              </button>
+              <button class="tarjeta-ambiente" data-ambiente="cine_relax" data-preview="vela_calida">
+                <strong>Cine / Relax</strong>
+                <small>Luz de vela calida suave al 70%</small>
+              </button>
+              <button class="tarjeta-ambiente" data-ambiente="lectura_blanco" data-preview="blanco_calido">
+                <strong>Lectura Blanco</strong>
+                <small>Blanco calido fijo en las 6 tiras</small>
+              </button>
+              <button class="tarjeta-ambiente" data-ambiente="aurora_nocturna" data-preview="aurora">
+                <strong>Aurora Nocturna</strong>
+                <small>Aurora + respiracion en ola</small>
+              </button>
+              <button class="tarjeta-ambiente" data-ambiente="atardecer_lounge" data-preview="ola_calida_fria">
+                <strong>Atardecer Lounge</strong>
+                <small>Ola calida naranja hacia violeta</small>
+              </button>
+              <button class="tarjeta-ambiente" data-ambiente="escaner_neon" data-preview="escaner_cylon">
+                <strong>Escaner Neon</strong>
+                <small>Haz Cylon rojo sobre base vaporwave</small>
+              </button>
+              <button class="tarjeta-ambiente" data-ambiente="espejo_arcoiris" data-preview="arcoiris_simetrico">
+                <strong>Espejo Arcoiris</strong>
+                <small>Arcoiris simetrico + brillos blancos</small>
+              </button>
+              <button class="tarjeta-ambiente" data-ambiente="fiesta_mix_auto" data-preview="discoteca">
+                <strong>Fiesta MIX Auto</strong>
+                <small>Rota disenos de fiesta cada 12s</small>
+              </button>
+            </div>
+          </div>
+
+          <div class="panel-mix-combinador">
+            <div class="caja-control-avanzado">
+              <div class="cabecera-caja-avanzada">
+                <strong>Modo MIX Automatico</strong>
+                <span id="badgeMixEstado" class="badge-suave">MIX: OFF</span>
+              </div>
+              <div class="fila-controles-avanzados">
+                <button id="btnMixEfectos" class="btn-secundario">MIX Automatico: OFF</button>
+                <label class="campo-inline-mini">Cada
+                  <input type="number" id="inputMixIntervalo" min="4" max="120" value="15" /> seg
+                </label>
+                <select id="selectMixCategoria" class="select-oscuro">
+                  <option value="todos">Todos los disenos</option>
+                  <option value="multitira">Solo 6 Tiras / Patrones</option>
+                  <option value="chill">Solo Ambiente / Relax</option>
+                  <option value="fiesta">Solo Fiesta / Dinamicos</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="caja-control-avanzado">
+              <div class="cabecera-caja-avanzada">
+                <strong>Combinador de 2 Capas</strong>
+                <span class="badge-suave">Mezcla un 2o diseno encima</span>
+              </div>
+              <div class="fila-controles-avanzados">
+                <select id="selectEfectoSecundario" class="select-oscuro">
+                  <option value="ninguno">Sin capa 2 (Solo 1 diseno)</option>
+                  <option value="estrella_centelleo">Estrella / Centelleo</option>
+                  <option value="cascada_colores">Cascada Arcoiris</option>
+                  <option value="arcoiris_simetrico">Arcoiris Simetrico</option>
+                  <option value="escaner_cylon">Escaner Cylon</option>
+                  <option value="cometa_cola">Cometa con Cola</option>
+                  <option value="rebotar_doble">Rebote Doble</option>
+                  <option value="cortina_apertura">Cortina Apertura</option>
+                  <option value="duelo_mitades">Duelo de Mitades</option>
+                  <option value="ola_calida_fria">Ola Calida / Fria</option>
+                  <option value="respiracion_desfasada">Respiracion en Ola</option>
+                  <option value="matrix_verde">Matrix Verde</option>
+                  <option value="vaporwave">Vaporwave Neon</option>
+                  <option value="aurora">Aurora Boreal</option>
+                  <option value="vela_calida">Luz de Vela</option>
+                  <option value="estrobo_alterno">Estrobo Alterno</option>
+                  <option value="discoteca">Discoteca Multitira</option>
+                </select>
+                <select id="selectModoMezcla" class="select-oscuro">
+                  <option value="maximo">Mezcla: Maximo (Brillos)</option>
+                  <option value="promedio">Mezcla: Promedio Suave</option>
+                  <option value="sumar">Mezcla: Sumar Luces</option>
+                  <option value="alternar_tiras">Mezcla: Impares / Pares</option>
+                </select>
+                <label class="campo-inline-mini">Capa 2: <strong id="valIntensidadCapa2">55%</strong>
+                  <input type="range" id="sliderIntensidadCapa2" min="10" max="100" value="55" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="cabecera-filtro-inline" style="margin-top: 14px;">
+            <h3>Catalogo de Disenos</h3>
+            <div class="pills-filtro" id="filtroEfectos">
+              <button class="pill-filtro activo" data-filtro-efecto="todos">Todos (32)</button>
+              <button class="pill-filtro" data-filtro-efecto="multitira">6 Tiras / Patrones (14)</button>
+              <button class="pill-filtro" data-filtro-efecto="ambiente">Ambiente / Relax (10)</button>
+              <button class="pill-filtro" data-filtro-efecto="fiesta">Fiesta / Dinamicos (8)</button>
+            </div>
+          </div>
+
           <div class="grid-efectos" id="gridEfectos">
-            <button class="tarjeta-efecto" data-efecto="arcoiris">
-              <span class="icono-efecto">🌈</span><strong>Arcoíris Fluido</strong><small>Transición continua HSV</small>
+            <button class="tarjeta-efecto" data-efecto="cascada_colores" data-cat="multitira">
+              <strong>Cascada Arcoiris</strong><small>Flujo de espectro por las 6 tiras</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="respiracion">
-              <span class="icono-efecto">🌬️</span><strong>Respiración Dual</strong><small>Usa color Primario y Secundario</small>
+            <button class="tarjeta-efecto" data-efecto="arcoiris_simetrico" data-cat="multitira">
+              <strong>Arcoiris Simetrico</strong><small>Espectro espejo del centro afuera</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="estrobo">
-              <span class="icono-efecto">⚡</span><strong>Estrobo Color</strong><small>Destellos con color Primario</small>
+            <button class="tarjeta-efecto" data-efecto="escaner_cylon" data-cat="multitira">
+              <strong>Escaner Cylon</strong><small>Haz rojo con estela ida y vuelta</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="policia">
-              <span class="icono-efecto">🚨</span><strong>Baliza Policía</strong><small>Alternancia Rojo / Azul</small>
+            <button class="tarjeta-efecto" data-efecto="cometa_cola" data-cat="multitira">
+              <strong>Cometa con Cola</strong><small>Estela luminosa recorriendo OUT 1-6</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="fuego">
-              <span class="icono-efecto">🔥</span><strong>Fuego / Chimenea</strong><small>Parpadeo cálido orgánico</small>
+            <button class="tarjeta-efecto" data-efecto="rebotar_doble" data-cat="multitira">
+              <strong>Rebote Doble</strong><small>Dos pulsos chocan al centro</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="oceano">
-              <span class="icono-efecto">🌊</span><strong>Océano Profundo</strong><small>Ondas azul y turquesa</small>
+            <button class="tarjeta-efecto" data-efecto="cortina_apertura" data-cat="multitira">
+              <strong>Cortina Apertura</strong><small>Abre y cierra desde el centro</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="aurora">
-              <span class="icono-efecto">🌌</span><strong>Aurora Boreal</strong><small>Verdes, cian y violeta suave</small>
+            <button class="tarjeta-efecto" data-efecto="duelo_mitades" data-cat="multitira">
+              <strong>Duelo de Mitades</strong><small>Mitad 1-3 vs Mitad 4-6 en contraste</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="atardecer">
-              <span class="icono-efecto">🌇</span><strong>Atardecer</strong><small>Ámbar, naranja y magenta</small>
+            <button class="tarjeta-efecto" data-efecto="ola_calida_fria" data-cat="multitira">
+              <strong>Ola Calida / Fria</strong><small>Gradiente movil Primario a Secundario</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="tormenta">
-              <span class="icono-efecto">⛈️</span><strong>Tormenta Eléctrica</strong><small>Cielo oscuro con relámpagos</small>
+            <button class="tarjeta-efecto" data-efecto="respiracion_desfasada" data-cat="multitira">
+              <strong>Respiracion en Ola</strong><small>Pulso desfasado suave por tira</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="latido">
-              <span class="icono-efecto">💓</span><strong>Latido (Heartbeat)</strong><small>Doble pulso con color Primario</small>
+            <button class="tarjeta-efecto" data-efecto="fijo_colores_propios" data-cat="multitira">
+              <strong>Color Fijo por Tira</strong><small>Cada tira OUT 1-6 en su color</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="persecucion">
-              <span class="icono-efecto">🏃</span><strong>Persecución (Chase)</strong><small>Recorre las salidas activas</small>
+            <button class="tarjeta-efecto" data-efecto="intercalado_secuencial" data-cat="multitira">
+              <strong>Intercalado 1 a 6</strong><small>Salta tira por tira en su color</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="fiesta">
-              <span class="icono-efecto">🎉</span><strong>Fiesta Aleatoria</strong><small>Saltos de color neón</small>
+            <button class="tarjeta-efecto" data-efecto="intercalado_pares" data-cat="multitira">
+              <strong>Pares vs Impares</strong><small>Alterna 1-3-5 y 2-4-6</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="fijo_colores_propios">
-              <span class="icono-efecto">🎨</span><strong>Color Fijo por Tira</strong><small>Cada tira OUT 1-6 en su color</small>
+            <button class="tarjeta-efecto" data-efecto="intercalado_pingpong" data-cat="multitira">
+              <strong>Ping-Pong 1 a 6</strong><small>Ida y vuelta con color propio</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="intercalado_secuencial">
-              <span class="icono-efecto">🔁</span><strong>Intercalado 1→6</strong><small>Salta tira por tira en su color</small>
+            <button class="tarjeta-efecto" data-efecto="persecucion" data-cat="multitira">
+              <strong>Persecucion (Chase)</strong><small>Recorre las salidas activas</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="intercalado_pares">
-              <span class="icono-efecto">⚖️</span><strong>Pares vs Impares</strong><small>Alterna 1-3-5 y 2-4-6</small>
+
+            <button class="tarjeta-efecto" data-efecto="arcoiris" data-cat="ambiente">
+              <strong>Arcoiris Fluido</strong><small>Transicion continua HSV uniforme</small>
             </button>
-            <button class="tarjeta-efecto" data-efecto="intercalado_pingpong">
-              <span class="icono-efecto">🏓</span><strong>Ping-Pong 1↔6</strong><small>Ida y vuelta con color propio</small>
+            <button class="tarjeta-efecto" data-efecto="respiracion" data-cat="ambiente">
+              <strong>Respiracion Dual</strong><small>Pulso con Primario y Secundario</small>
             </button>
+            <button class="tarjeta-efecto" data-efecto="vela_calida" data-cat="ambiente">
+              <strong>Luz de Vela</strong><small>Parpadeo ambar calido relajante</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="vaporwave" data-cat="ambiente">
+              <strong>Vaporwave Neon</strong><small>Ciclo magenta, violeta y cian</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="aurora" data-cat="ambiente">
+              <strong>Aurora Boreal</strong><small>Verdes, cian y violeta suave</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="oceano" data-cat="ambiente">
+              <strong>Oceano Profundo</strong><small>Ondas azul y turquesa</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="atardecer" data-cat="ambiente">
+              <strong>Atardecer</strong><small>Ambar, naranja y magenta</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="fuego" data-cat="ambiente">
+              <strong>Fuego / Chimenea</strong><small>Parpadeo calido organico</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="semaforo_suave" data-cat="ambiente">
+              <strong>Semaforo Suave</strong><small>Transicion lenta verde, ambar, rojo</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="estrella_centelleo" data-cat="ambiente">
+              <strong>Estrella / Centelleo</strong><small>Destellos blancos sobre base suave</small>
+            </button>
+
+            <button class="tarjeta-efecto" data-efecto="discoteca" data-cat="fiesta">
+              <strong>Discoteca Multitira</strong><small>Cada tira cambia color neon</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="matrix_verde" data-cat="fiesta">
+              <strong>Matrix Verde</strong><small>Pulso digital verde en cascada</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="estrobo_alterno" data-cat="fiesta">
+              <strong>Estrobo Alterno</strong><small>Destellos secuenciales por tira</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="fiesta" data-cat="fiesta">
+              <strong>Fiesta Aleatoria</strong><small>Saltos rapidos de color neon</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="estrobo" data-cat="fiesta">
+              <strong>Estrobo Color</strong><small>Destellos con color Primario</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="policia" data-cat="fiesta">
+              <strong>Baliza Policia</strong><small>Alternancia Rojo y Azul</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="tormenta" data-cat="fiesta">
+              <strong>Tormenta Electrica</strong><small>Cielo oscuro con relampagos</small>
+            </button>
+            <button class="tarjeta-efecto" data-efecto="latido" data-cat="fiesta">
+              <strong>Latido (Heartbeat)</strong><small>Doble pulso con color Primario</small>
+            </button>
+
             <button class="tarjeta-efecto detener" data-efecto="ninguno">
-              <span class="icono-efecto">⏹️</span><strong>Detener Efecto</strong><small>Volver a control manual</small>
+              <strong>Detener Efecto</strong><small>Volver a control manual</small>
             </button>
           </div>
 
           <div class="grupo-salidas-inline" style="margin-top: 18px;">
-            <span>Salidas activas para efectos y pads en vivo:</span>
+            <span>Salidas activas para disenos y pads en vivo:</span>
             <div class="chips-salidas" id="chipsSalidasEfectos"></div>
           </div>
         </div>
@@ -621,6 +781,6 @@
   </div>
 
   <script src="/js/motor_audio.js?v=9"></script>
-  <script src="/js/aplicacion.js?v=9"></script>
+  <script src="/js/aplicacion.js?v=17"></script>
 </body>
 </html>

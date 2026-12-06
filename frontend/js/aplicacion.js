@@ -77,11 +77,19 @@ class AplicacionDMX {
       inputNombreEscena: document.getElementById("inputNombreEscena"),
       botonGuardarEscena: document.getElementById("botonGuardarEscena"),
       gridEscenas: document.getElementById("gridEscenas"),
-      // Efectos
+      // Efectos sin musica
       colorEfectoPrimario: document.getElementById("colorEfectoPrimario"),
       colorEfectoSecundario: document.getElementById("colorEfectoSecundario"),
       sliderVelocidadEfecto: document.getElementById("sliderVelocidadEfecto"),
       textoVelocidadEfecto: document.getElementById("textoVelocidadEfecto"),
+      btnMixEfectos: document.getElementById("btnMixEfectos"),
+      inputMixIntervalo: document.getElementById("inputMixIntervalo"),
+      selectMixCategoria: document.getElementById("selectMixCategoria"),
+      badgeMixEstado: document.getElementById("badgeMixEstado"),
+      selectEfectoSecundario: document.getElementById("selectEfectoSecundario"),
+      selectModoMezcla: document.getElementById("selectModoMezcla"),
+      sliderIntensidadCapa2: document.getElementById("sliderIntensidadCapa2"),
+      valIntensidadCapa2: document.getElementById("valIntensidadCapa2"),
       gridEfectos: document.getElementById("gridEfectos"),
       chipsSalidasEfectos: document.getElementById("chipsSalidasEfectos"),
       // Secuencias
@@ -181,6 +189,24 @@ class AplicacionDMX {
         chip.addEventListener("click", () => this._alternarSalidaActiva(s));
         contenedor.appendChild(chip);
       }
+    });
+
+    // 2b. Mini barras LED planas animadas en tarjetas de efectos y ambientes sin musica
+    document.querySelectorAll(".tarjeta-efecto").forEach((btn) => {
+      if (btn.dataset.efecto === "ninguno") return;
+      const barra = document.createElement("span");
+      barra.className = `preview-leds preview-ef-${btn.dataset.efecto}`;
+      barra.setAttribute("aria-hidden", "true");
+      barra.innerHTML = "<i></i><i></i><i></i><i></i><i></i><i></i>";
+      btn.insertBefore(barra, btn.firstChild);
+    });
+    document.querySelectorAll(".tarjeta-ambiente").forEach((card) => {
+      const prev = card.dataset.preview || "arcoiris";
+      const barra = document.createElement("span");
+      barra.className = `preview-leds preview-ef-${prev}`;
+      barra.setAttribute("aria-hidden", "true");
+      barra.innerHTML = "<i></i><i></i><i></i><i></i><i></i><i></i>";
+      card.insertBefore(barra, card.firstChild);
     });
 
     // 3. Consola 24 faders
@@ -412,31 +438,30 @@ class AplicacionDMX {
     // Escenas
     this.dom.botonGuardarEscena.addEventListener("click", () => this._guardarEscenaActual());
 
-    // Efectos
+    // Efectos sin musica + MIX + Combinador + Ambientes 1 clic
+    const construirPayloadEfecto = (nombreEfecto) => ({
+      accion: "efecto",
+      nombre: nombreEfecto,
+      velocidad: Number(this.dom.sliderVelocidadEfecto.value),
+      salidas: this.salidasActivas,
+      color_primario: this.dom.colorEfectoPrimario.value,
+      color_secundario: this.dom.colorEfectoSecundario.value,
+      efecto_secundario: this.dom.selectEfectoSecundario ? this.dom.selectEfectoSecundario.value : "ninguno",
+      modo_mezcla: this.dom.selectModoMezcla ? this.dom.selectModoMezcla.value : "maximo",
+      intensidad_secundario: this.dom.sliderIntensidadCapa2 ? Number(this.dom.sliderIntensidadCapa2.value) : 60,
+    });
+
     const reenviarEfectoActivo = () => {
       if (this.estadoActual && this.estadoActual.modo === "efecto") {
-        this._enviarWS({
-          accion: "efecto",
-          nombre: this.estadoActual.efecto,
-          velocidad: Number(this.dom.sliderVelocidadEfecto.value),
-          salidas: this.salidasActivas,
-          color_primario: this.dom.colorEfectoPrimario.value,
-          color_secundario: this.dom.colorEfectoSecundario.value,
-        });
+        this._enviarWS(construirPayloadEfecto(this.estadoActual.efecto));
       }
     };
 
     this.dom.gridEfectos.querySelectorAll(".tarjeta-efecto").forEach((btn) => {
       btn.addEventListener("click", () => {
         this._detenerAudioSiActivo();
-        this._enviarWS({
-          accion: "efecto",
-          nombre: btn.dataset.efecto,
-          velocidad: Number(this.dom.sliderVelocidadEfecto.value),
-          salidas: this.salidasActivas,
-          color_primario: this.dom.colorEfectoPrimario.value,
-          color_secundario: this.dom.colorEfectoSecundario.value,
-        });
+        document.querySelectorAll(".tarjeta-ambiente").forEach((a) => a.classList.remove("activo"));
+        this._enviarWS(construirPayloadEfecto(btn.dataset.efecto));
       });
     });
 
@@ -446,6 +471,58 @@ class AplicacionDMX {
     });
     this.dom.colorEfectoPrimario.addEventListener("input", reenviarEfectoActivo);
     this.dom.colorEfectoSecundario.addEventListener("input", reenviarEfectoActivo);
+    if (this.dom.selectEfectoSecundario) {
+      this.dom.selectEfectoSecundario.addEventListener("change", reenviarEfectoActivo);
+    }
+    if (this.dom.selectModoMezcla) {
+      this.dom.selectModoMezcla.addEventListener("change", reenviarEfectoActivo);
+    }
+    if (this.dom.sliderIntensidadCapa2) {
+      this.dom.sliderIntensidadCapa2.addEventListener("input", (e) => {
+        if (this.dom.valIntensidadCapa2) this.dom.valIntensidadCapa2.textContent = `${e.target.value}%`;
+        reenviarEfectoActivo();
+      });
+    }
+    const enviarMixEfectos = (forzarEstado = null) => {
+      const activoAhora = Boolean(this.estadoActual && this.estadoActual.mix_efectos_activo);
+      const nuevoActivo = forzarEstado !== null ? forzarEstado : !activoAhora;
+      if (nuevoActivo) this._detenerAudioSiActivo();
+      this._enviarWS({
+        accion: "mix_efectos",
+        activo: nuevoActivo,
+        intervalo_seg: Number(this.dom.inputMixIntervalo?.value) || 15,
+        categoria: this.dom.selectMixCategoria?.value || "todos",
+      });
+    };
+    if (this.dom.btnMixEfectos) {
+      this.dom.btnMixEfectos.addEventListener("click", () => enviarMixEfectos());
+    }
+    if (this.dom.inputMixIntervalo) {
+      this.dom.inputMixIntervalo.addEventListener("change", () => {
+        if (this.estadoActual && this.estadoActual.mix_efectos_activo) enviarMixEfectos(true);
+      });
+    }
+    if (this.dom.selectMixCategoria) {
+      this.dom.selectMixCategoria.addEventListener("change", () => {
+        if (this.estadoActual && this.estadoActual.mix_efectos_activo) enviarMixEfectos(true);
+      });
+    }
+
+    document.querySelectorAll("#filtroEfectos .pill-filtro").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        document.querySelectorAll("#filtroEfectos .pill-filtro").forEach((p) => p.classList.remove("activo"));
+        pill.classList.add("activo");
+        const cat = pill.dataset.filtroEfecto;
+        document.querySelectorAll("#gridEfectos .tarjeta-efecto").forEach((card) => {
+          const mostrar = cat === "todos" || card.dataset.cat === cat || card.dataset.efecto === "ninguno";
+          card.classList.toggle("oculto", !mostrar);
+        });
+      });
+    });
+
+    document.querySelectorAll(".tarjeta-ambiente").forEach((card) => {
+      card.addEventListener("click", () => this._aplicarAmbienteSinMusica(card.dataset.ambiente));
+    });
 
     // Secuencias (Chaser)
     this.dom.btnSiguientePaso.addEventListener("click", () => this._enviarWS({ accion: "siguiente_paso" }));
@@ -1004,9 +1081,33 @@ class AplicacionDMX {
     }
 
     let etiquetaModo = `MODO: ${estado.modo.toUpperCase()}`;
-    if (estado.modo === "efecto") etiquetaModo += ` (${estado.efecto.toUpperCase()})`;
+    if (estado.modo === "efecto") {
+      etiquetaModo += ` (${estado.efecto.toUpperCase()}`;
+      if (estado.efecto_secundario && estado.efecto_secundario !== "ninguno") {
+        etiquetaModo += ` + ${estado.efecto_secundario.toUpperCase()}`;
+      }
+      if (estado.mix_efectos_activo) etiquetaModo += " | MIX";
+      etiquetaModo += ")";
+    }
     if (estado.modo === "secuencia") etiquetaModo += ` (PASO ${estado.indice_paso_secuencia + 1})`;
     this.dom.badgeModo.textContent = etiquetaModo;
+
+    if (this.dom.btnMixEfectos) {
+      const mixOn = Boolean(estado.mix_efectos_activo);
+      this.dom.btnMixEfectos.classList.toggle("activo", mixOn);
+      this.dom.btnMixEfectos.textContent = mixOn ? "MIX Automatico: ON" : "MIX Automatico: OFF";
+      if (this.dom.badgeMixEstado) {
+        this.dom.badgeMixEstado.textContent = mixOn
+          ? `Activo: ${estado.efecto} (${estado.mix_segundos_restantes || 0}s)`
+          : "En espera";
+      }
+    }
+    if (this.dom.selectEfectoSecundario && document.activeElement !== this.dom.selectEfectoSecundario && estado.efecto_secundario) {
+      this.dom.selectEfectoSecundario.value = estado.efecto_secundario;
+    }
+    if (this.dom.selectModoMezcla && document.activeElement !== this.dom.selectModoMezcla && estado.modo_mezcla_efectos) {
+      this.dom.selectModoMezcla.value = estado.modo_mezcla_efectos;
+    }
 
     this.dom.gridEfectos.querySelectorAll(".tarjeta-efecto").forEach((b) => {
       b.classList.toggle("activo", b.dataset.efecto === estado.efecto && estado.modo === "efecto");
@@ -1505,6 +1606,80 @@ class AplicacionDMX {
       card.querySelector(".t-max").addEventListener("change", guardarCambio);
 
       this.dom.gridMatriz6Tiras.appendChild(card);
+    });
+  }
+
+  _aplicarAmbienteSinMusica(idAmbiente) {
+    const ambientes = {
+      gamer_cyberpunk: { efecto: "cascada_colores", capa2: "estrella_centelleo", mezcla: "maximo", intensidad2: 65, velocidad: 50, primario: "#ff0088", secundario: "#00d4ff", maestro: 95 },
+      cine_relax: { efecto: "vela_calida", capa2: "ninguno", velocidad: 28, maestro: 70 },
+      lectura_blanco: { canalesUniformes: [40, 30, 10, 235], maestro: 90 },
+      aurora_nocturna: { efecto: "aurora", capa2: "respiracion_desfasada", mezcla: "promedio", intensidad2: 50, velocidad: 34, maestro: 80 },
+      atardecer_lounge: { efecto: "ola_calida_fria", capa2: "ninguno", velocidad: 36, primario: "#ff4d00", secundario: "#7b2cff", maestro: 85 },
+      escaner_neon: { efecto: "escaner_cylon", capa2: "vaporwave", mezcla: "maximo", intensidad2: 35, velocidad: 55, primario: "#ff0055", secundario: "#0088ff", maestro: 95 },
+      espejo_arcoiris: { efecto: "arcoiris_simetrico", capa2: "estrella_centelleo", mezcla: "maximo", intensidad2: 50, velocidad: 44, primario: "#ffffff", secundario: "#00ccff", maestro: 95 },
+      fiesta_mix_auto: { efecto: "discoteca", capa2: "estrella_centelleo", mezcla: "maximo", intensidad2: 55, velocidad: 66, maestro: 100, mix: true, mixSeg: 12, mixCat: "fiesta" },
+    };
+    const cfg = ambientes[idAmbiente];
+    if (!cfg) return;
+
+    this._detenerAudioSiActivo();
+    if (this.audioSistemaActivo) {
+      this._enviarWS({ accion: "audio_sistema_detener" });
+      this.audioSistemaActivo = false;
+    }
+
+    document.querySelectorAll(".tarjeta-ambiente").forEach((c) => {
+      c.classList.toggle("activo", c.dataset.ambiente === idAmbiente);
+    });
+
+    this.salidasActivas = [1, 2, 3, 4, 5, 6];
+    document.querySelectorAll(".chip-salida").forEach((chip) => chip.classList.add("activa"));
+    this._enviarWS({ accion: "salidas_activas", salidas: this.salidasActivas });
+    this._enviarWS({ accion: "blackout", activo: false });
+    this._enviarWS({ accion: "maestro", valor: cfg.maestro ?? 100 });
+
+    if (cfg.canalesUniformes) {
+      const [r, g, b, w] = cfg.canalesUniformes;
+      const mapa = {};
+      for (let s = 0; s < 6; s++) {
+        mapa[s * 4 + 1] = r;
+        mapa[s * 4 + 2] = g;
+        mapa[s * 4 + 3] = b;
+        mapa[s * 4 + 4] = w;
+      }
+      this._enviarWS({ accion: "mix_efectos", activo: false });
+      this._enviarWS({ accion: "canales_multiples", canales: mapa });
+      return;
+    }
+
+    this.dom.sliderVelocidadEfecto.value = cfg.velocidad;
+    this.dom.textoVelocidadEfecto.textContent = `${cfg.velocidad}%`;
+    if (cfg.primario) this.dom.colorEfectoPrimario.value = cfg.primario;
+    if (cfg.secundario) this.dom.colorEfectoSecundario.value = cfg.secundario;
+    if (this.dom.selectEfectoSecundario) this.dom.selectEfectoSecundario.value = cfg.capa2 || "ninguno";
+    if (this.dom.selectModoMezcla) this.dom.selectModoMezcla.value = cfg.mezcla || "maximo";
+    if (this.dom.sliderIntensidadCapa2) {
+      this.dom.sliderIntensidadCapa2.value = cfg.intensidad2 ?? 55;
+      if (this.dom.valIntensidadCapa2) this.dom.valIntensidadCapa2.textContent = `${cfg.intensidad2 ?? 55}%`;
+    }
+
+    this._enviarWS({
+      accion: "efecto",
+      nombre: cfg.efecto,
+      velocidad: cfg.velocidad,
+      salidas: this.salidasActivas,
+      color_primario: cfg.primario || this.dom.colorEfectoPrimario.value,
+      color_secundario: cfg.secundario || this.dom.colorEfectoSecundario.value,
+      efecto_secundario: cfg.capa2 || "ninguno",
+      modo_mezcla: cfg.mezcla || "maximo",
+      intensidad_secundario: cfg.intensidad2 ?? 55,
+    });
+    this._enviarWS({
+      accion: "mix_efectos",
+      activo: Boolean(cfg.mix),
+      intervalo_seg: cfg.mixSeg || 12,
+      categoria: cfg.mixCat || "fiesta",
     });
   }
 
