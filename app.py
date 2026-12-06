@@ -125,9 +125,14 @@ def iniciar_sistema():
     print("      Presiona Ctrl+C para detener el servidor y apagar las luces.\n")
 
     temporizador_estado = tornado.ioloop.PeriodicCallback(
-        lambda: ManejadorWebSocketDMX.difundir_estado(motor_dmx, capturador_audio), 120
+        lambda: ManejadorWebSocketDMX.difundir_estado(motor_dmx, capturador_audio), 150
     )
     temporizador_estado.start()
+
+    temporizador_simulador = tornado.ioloop.PeriodicCallback(
+        lambda: ManejadorWebSocketDMX.difundir_trama_vivo(motor_dmx), 33
+    )
+    temporizador_simulador.start()
 
     temporizador_audio = tornado.ioloop.PeriodicCallback(
         lambda: ManejadorWebSocketDMX.difundir_telemetria_audio(capturador_audio), 42
@@ -142,6 +147,7 @@ def iniciar_sistema():
     def manejar_cierre(*_):
         print("\n[CIERRE] Apagando canales DMX y cerrando servidor...")
         temporizador_estado.stop()
+        temporizador_simulador.stop()
         temporizador_audio.stop()
         capturador_audio.detener()
         motor_dmx.detener()

@@ -121,12 +121,35 @@ class CapturadorAudioSistema:
         self.curva_respuesta = "dinamica"
         self.invertir_reaccion = False
         self.flash_blanco_golpe = False
+        self.auto_dj_activo = False
+        self.auto_mix_audio_activo = False
+        self.auto_mix_audio_seg = 20
 
         # Estado interno DSP
         self._candado = threading.Lock()
         self._hilo_captura = None
         self._historial_energia = [0.0] * 28
         self._indice_historial = 0
+        self._historial_largo_energia = [0.0] * 90
+        self._indice_largo = 0
+        self._historial_flujo = [0.0] * 24
+        self._indice_flujo = 0
+        self._espectro_previo = None
+        self._centroide_suavizado = 0.35
+        self._centroide_previo = 0.35
+        self._flujo_actual = 0.0
+        self._bpm_estimado = 120.0
+        self._tiempos_golpes_ms = []
+        self._ultimo_eval_autodj_ms = 0.0
+        self._ultimo_cambio_automix_ms = 0.0
+        self._autodj_perfil = "Manual"
+        self._autodj_detalle = ""
+        self._ventana_autodj_bajos = []
+        self._ventana_autodj_medios = []
+        self._ventana_autodj_agudos = []
+        self._ventana_autodj_centroide = []
+        self._ventana_autodj_energia = []
+        self._ventana_autodj_flujo = []
         self._ultimo_golpe_ms = 0.0
         self._contador_golpes = 0
         self._puerta_abierta_previa = False
@@ -142,6 +165,8 @@ class CapturadorAudioSistema:
         self._color_suavizado = [0.0, 0.0, 0.0, 0.0]
         self._env_por_tira = [0.0] * 6
         self._pulso_por_tira = [0.0] * 6
+        self._pico_retenido_tira = [0.0] * 6
+        self._fase_tira = [0.0, 0.16, 0.33, 0.5, 0.66, 0.83]
         self._color_idx_por_tira = [0, 1, 2, 3, 4, 0]
         self._ultimo_golpe_tira_ms = [0.0] * 6
         self._tira_encendida_previa = [False] * 6
@@ -160,6 +185,17 @@ class CapturadorAudioSistema:
             "medios": 0.0,
             "agudos": 0.0,
             "nivel": 0.0,
+            "flujo_espectral": 0.0,
+            "centroide_espectral": 0.0,
+            "presencia_vocal": 0.0,
+            "brillo_agudo": 0.0,
+            "bpm_estimado": 120.0,
+            "es_drop": False,
+            "auto_dj_activo": False,
+            "auto_dj_perfil": "Manual",
+            "auto_dj_detalle": "",
+            "modo_actual": self.modo_reactivo,
+            "paleta_actual": self.paleta_activa,
             "puerta_abierta": False,
             "es_golpe": False,
             "calibrando": False,
@@ -236,6 +272,16 @@ class CapturadorAudioSistema:
                 self.invertir_reaccion = bool(params["invertir_reaccion"])
             if "flash_blanco_golpe" in params:
                 self.flash_blanco_golpe = bool(params["flash_blanco_golpe"])
+            if "auto_dj_activo" in params:
+                self.auto_dj_activo = bool(params["auto_dj_activo"])
+                if not self.auto_dj_activo:
+                    self._autodj_perfil = "Manual"
+                    self._autodj_detalle = ""
+            if "auto_mix_audio_activo" in params:
+                self.auto_mix_audio_activo = bool(params["auto_mix_audio_activo"])
+                self._ultimo_cambio_automix_ms = time.perf_counter() * 1000.0
+            if "auto_mix_audio_seg" in params:
+                self.auto_mix_audio_seg = max(5, min(120, int(params["auto_mix_audio_seg"])))
 
     def iniciar_calibracion(self, duracion_ms=2000):
         if not self.activo:
@@ -442,7 +488,47 @@ class CapturadorAudioSistema:
             else:
                 energia_contraste = energia_lineal ** 2.0
 
-            # Detector de Golpe / Beat con criterios de cambio configurables
+            # Nuevas métricas espectrales: flujo (ataque/onset) y centroide (brillo/timbre)
+            if self._espectro_previo is not None and len(self._espectro_previo) == len(espectro):
+                diff_pos = np.maximum(0.0, espectro - self._espectro_previo)
+                flujo_crudo = float(np.mean(diff_pos)) * 18.0 * factor_ganancia
+            else:
+                flujo_crudo = 0.0
+            self._espectro_previo = espectro.copy()
+            flujo = max(0.0, min(1.0, flujo_crudo))
+            self._flujo_actual = flujo
+
+            mascara_c = (frecuencias >= 40) & (frecuencias <= 12000)
+            espec_c = espectro[mascara_c]
+            frec_c = frecuencias[mascara_c]
+            suma_espec = float(np.sum(espec_c))
+            if suma_espec > 1e-5:
+                centroide_hz = float(np.sum(frec_c * espec_c)) / suma_espec
+                centroide_norm = max(0.0, min(1.0, (math.log10(max(60.0, centroide_hz)) - 1.8) / 2.1))
+            else:
+                centroide_norm = self._centroide_suavizado
+            self._centroide_previo = self._centroide_suavizado
+            self._centroide_suavizado = self._centroide_suavizado * 0.72 + centroide_norm * 0.28
+            salto_centroide = abs(self._centroide_suavizado - self._centroide_previo)
+
+            presencia_vocal = min(1.0, b4 * factor_ganancia)
+            brillo_agudo = min(1.0, (b5 * 0.45 + b6 * 0.55) * factor_ganancia)
+
+            # Detección de Drop / Explosión musical
+            promedio_largo = sum(self._historial_largo_energia) / len(self._historial_largo_energia)
+            self._historial_largo_energia[self._indice_largo] = nivel
+            self._indice_largo = (self._indice_largo + 1) % len(self._historial_largo_energia)
+            es_drop = bool(
+                self._puerta_abierta
+                and nivel > max(0.45, promedio_largo * 1.55)
+                and flujo > 0.35
+            )
+
+            promedio_flujo = sum(self._historial_flujo) / len(self._historial_flujo)
+            self._historial_flujo[self._indice_flujo] = flujo
+            self._indice_flujo = (self._indice_flujo + 1) % len(self._historial_flujo)
+
+            # Detector de Golpe / Beat y criterios espectrales configurables
             promedio = sum(self._historial_energia) / len(self._historial_energia)
             self._historial_energia[self._indice_historial] = nivel
             self._indice_historial = (self._indice_historial + 1) % len(self._historial_energia)
@@ -457,6 +543,29 @@ class CapturadorAudioSistema:
                 if self._puerta_abierta and not self._puerta_abierta_previa and paso_cooldown:
                     es_golpe = True
                     disparar_cambio_color = True
+            elif self.criterio_disparo == "flujo_espectral":
+                if self._puerta_abierta and flujo > max(0.24, promedio_flujo * 1.45) and paso_cooldown:
+                    es_golpe = True
+                    disparar_cambio_color = True
+            elif self.criterio_disparo == "cambio_brillo":
+                if self._puerta_abierta and salto_centroide > 0.055 and paso_cooldown:
+                    es_golpe = True
+                    disparar_cambio_color = True
+            elif self.criterio_disparo == "pico_vocal":
+                if self._puerta_abierta and presencia_vocal >= max(0.30, self.umbral_disparo * 0.9) and paso_cooldown:
+                    es_golpe = True
+                    disparar_cambio_color = True
+            elif self.criterio_disparo == "pico_agudos":
+                if self._puerta_abierta and brillo_agudo >= max(0.26, self.umbral_disparo * 0.85) and paso_cooldown:
+                    es_golpe = True
+                    disparar_cambio_color = True
+            elif self.criterio_disparo == "drop_musical":
+                if es_drop and paso_cooldown:
+                    es_golpe = True
+                    disparar_cambio_color = True
+                elif self._puerta_abierta and supera_umbral and salto_real and paso_cooldown:
+                    es_golpe = True
+                    disparar_cambio_color = False
             elif self._puerta_abierta and supera_umbral and salto_real and paso_cooldown:
                 es_golpe = True
                 self._contador_golpes += 1
@@ -472,6 +581,18 @@ class CapturadorAudioSistema:
             self._puerta_abierta_previa = self._puerta_abierta
 
             if es_golpe:
+                if self._ultimo_golpe_ms > 0:
+                    delta_beat = ahora_ms - self._ultimo_golpe_ms
+                    if 260.0 <= delta_beat <= 1250.0:
+                        self._tiempos_golpes_ms.append(delta_beat)
+                        if len(self._tiempos_golpes_ms) > 8:
+                            self._tiempos_golpes_ms.pop(0)
+                        if len(self._tiempos_golpes_ms) >= 3:
+                            ordenados = sorted(self._tiempos_golpes_ms)
+                            mediana = ordenados[len(ordenados) // 2]
+                            bpm_nuevo = max(55.0, min(195.0, 60000.0 / mediana))
+                            self._bpm_estimado = self._bpm_estimado * 0.7 + bpm_nuevo * 0.3
+
                 self._ultimo_golpe_ms = ahora_ms
                 self._pulso_golpe = 1.0
                 if disparar_cambio_color:
@@ -484,6 +605,21 @@ class CapturadorAudioSistema:
                 self._pulso_golpe = max(0.0, self._pulso_golpe * self.velocidad_caida)
                 if self._pulso_golpe < 0.02:
                     self._pulso_golpe = 0.0
+
+            if self.auto_dj_activo:
+                self._evaluar_auto_dj(
+                    ahora_ms, bajos_esc, medios_esc, agudos_esc,
+                    self._centroide_suavizado, nivel, flujo, es_drop
+                )
+            elif self.auto_mix_audio_activo and (ahora_ms - self._ultimo_cambio_automix_ms) >= self.auto_mix_audio_seg * 1000.0:
+                self._ultimo_cambio_automix_ms = ahora_ms
+                modos_mix = [
+                    "apagado_cambia", "espectro", "club", "pulso_doble", "sidechain_inverso",
+                    "fuego_musical", "arcoiris_ritmo", "aurora_musical", "psicodelico",
+                    "timbre_color", "ataque_espectral", "onda_chill",
+                ]
+                actual_i = modos_mix.index(self.modo_reactivo) if self.modo_reactivo in modos_mix else -1
+                self.modo_reactivo = modos_mix[(actual_i + 1) % len(modos_mix)]
 
             objetivo_env = 1.0 if es_golpe else energia_contraste
             if objetivo_env > self._envolvente:
@@ -501,6 +637,8 @@ class CapturadorAudioSistema:
                 "medios": medios_esc,
                 "agudos": agudos_esc,
                 "todo": nivel,
+                "flujo": flujo,
+                "centroide": self._centroide_suavizado,
             }
             r, g, b, w = self._calcular_color(bajos_esc, medios_esc, agudos_esc, es_golpe, ahora_ms)
             self._enviar_al_motor(r, g, b, w, bandas6, bandas_dict, ahora_ms)
@@ -515,6 +653,17 @@ class CapturadorAudioSistema:
                 "medios": medios_esc if self._puerta_abierta else 0.0,
                 "agudos": agudos_esc if self._puerta_abierta else 0.0,
                 "nivel": nivel,
+                "flujo_espectral": flujo if self._puerta_abierta else 0.0,
+                "centroide_espectral": self._centroide_suavizado,
+                "presencia_vocal": presencia_vocal if self._puerta_abierta else 0.0,
+                "brillo_agudo": brillo_agudo if self._puerta_abierta else 0.0,
+                "bpm_estimado": round(self._bpm_estimado, 1),
+                "es_drop": es_drop,
+                "auto_dj_activo": self.auto_dj_activo,
+                "auto_dj_perfil": self._autodj_perfil,
+                "auto_dj_detalle": self._autodj_detalle,
+                "modo_actual": self.modo_reactivo,
+                "paleta_actual": self.paleta_activa,
                 "puerta_abierta": self._puerta_abierta,
                 "es_golpe": es_golpe,
                 "calibrando": self._calibrando,
@@ -633,6 +782,15 @@ class CapturadorAudioSistema:
             base_v = 0.25 + env * 0.75
             onda_v = 0.88 + 0.12 * math.sin(ahora_ms * 0.013) * math.cos(ahora_ms * 0.007)
             r, g, b, w = 255.0 * base_v * onda_v, 115.0 * base_v * onda_v, 12.0 * base_v, 110.0 * base_v * onda_v
+        elif self.modo_reactivo == "timbre_color":
+            tono = (self._centroide_suavizado * 0.85) % 1.0
+            br = max(0.08, min(1.0, max(env, self._flujo_actual * 0.9)))
+            rf, gf, bf = colorsys.hsv_to_rgb(tono, 0.95, br)
+            r, g, b = rf * 255.0, gf * 255.0, bf * 255.0
+            w = 140.0 * self._flujo_actual if self._centroide_suavizado > 0.72 else 0.0
+        elif self.modo_reactivo == "ataque_espectral":
+            imp = min(1.0, max(self._flujo_actual * 1.35, pulso * 0.9))
+            r, g, b, w = c_act[0] * imp, c_act[1] * imp, c_act[2] * imp, c_act[3] * imp
 
         if self.invertir_reaccion and self.modo_reactivo not in ("sidechain_inverso", "aplauso_switch"):
             r, g, b, w = max(0.0, 255.0 - r), max(0.0, 255.0 - g), max(0.0, 255.0 - b), max(0.0, 120.0 - w)
@@ -656,6 +814,79 @@ class CapturadorAudioSistema:
             self._color_suavizado[i] = self._color_suavizado[i] * suav + valores[i] * (1.0 - suav)
 
         return tuple(0 if v < 3 else min(255, int(round(v))) for v in self._color_suavizado)
+
+    def _evaluar_auto_dj(self, ahora_ms, bajos, medios, agudos, centroide, nivel, flujo, es_drop):
+        """Analiza el perfil musical de los últimos segundos y ajusta modo, paleta y disparo."""
+        self._ventana_autodj_bajos.append(bajos)
+        self._ventana_autodj_medios.append(medios)
+        self._ventana_autodj_agudos.append(agudos)
+        self._ventana_autodj_centroide.append(centroide)
+        self._ventana_autodj_energia.append(nivel)
+        self._ventana_autodj_flujo.append(flujo)
+        if len(self._ventana_autodj_energia) > 140:
+            self._ventana_autodj_bajos.pop(0)
+            self._ventana_autodj_medios.pop(0)
+            self._ventana_autodj_agudos.pop(0)
+            self._ventana_autodj_centroide.pop(0)
+            self._ventana_autodj_energia.pop(0)
+            self._ventana_autodj_flujo.pop(0)
+
+        if not es_drop and (ahora_ms - self._ultimo_eval_autodj_ms) < 3500.0:
+            return
+        if len(self._ventana_autodj_energia) < 25:
+            return
+
+        self._ultimo_eval_autodj_ms = ahora_ms
+        n = len(self._ventana_autodj_energia)
+        m_en = sum(self._ventana_autodj_energia) / n
+        m_b = sum(self._ventana_autodj_bajos) / n
+        m_m = sum(self._ventana_autodj_medios) / n
+        m_c = sum(self._ventana_autodj_centroide) / n
+        m_f = sum(self._ventana_autodj_flujo) / n
+        bpm = self._bpm_estimado
+
+        if es_drop or (m_en > 0.60 and m_f > 0.30):
+            self._autodj_perfil = "Climax / Drop"
+            self.modo_reactivo = "pulso_doble" if es_drop else "club"
+            self.paleta_activa = "rave"
+            self.criterio_disparo = "golpe_beat"
+            self.curva_respuesta = "agresiva"
+            self.flash_blanco_golpe = True
+            self.velocidad_caida = 0.74
+        elif bpm >= 116.0 and m_b >= 0.36:
+            self._autodj_perfil = "Electronica / Club"
+            self.modo_reactivo = "sidechain_inverso" if m_c > 0.48 else "apagado_cambia"
+            self.paleta_activa = "neon" if m_c > 0.45 else "vaporwave"
+            self.criterio_disparo = "cada_2_golpes"
+            self.curva_respuesta = "dinamica"
+            self.flash_blanco_golpe = True
+            self.velocidad_caida = 0.78
+        elif m_b > m_m * 1.15 and m_en >= 0.34:
+            self._autodj_perfil = "Urbano / Bass"
+            self.modo_reactivo = "solo_bombo" if bpm < 108 else "fuego_musical"
+            self.paleta_activa = "fuego"
+            self.criterio_disparo = "golpe_beat"
+            self.curva_respuesta = "agresiva"
+            self.flash_blanco_golpe = False
+            self.velocidad_caida = 0.76
+        elif m_en < 0.32 or bpm < 92.0:
+            self._autodj_perfil = "Chill / Acustica"
+            self.modo_reactivo = "aurora_musical" if m_c > 0.45 else "onda_chill"
+            self.paleta_activa = "oceano" if m_c > 0.45 else "vaporwave"
+            self.criterio_disparo = "cambio_brillo"
+            self.curva_respuesta = "logaritmica"
+            self.flash_blanco_golpe = False
+            self.velocidad_caida = 0.90
+        else:
+            self._autodj_perfil = "Pop / Rock / Melodico"
+            self.modo_reactivo = "ataque_espectral" if m_f > 0.22 else "timbre_color"
+            self.paleta_activa = "tropical" if m_c > 0.50 else "arcoiris"
+            self.criterio_disparo = "flujo_espectral"
+            self.curva_respuesta = "dinamica"
+            self.flash_blanco_golpe = False
+            self.velocidad_caida = 0.82
+
+        self._autodj_detalle = f"{self.modo_reactivo} | {self.paleta_activa} | {int(round(bpm))} BPM"
 
     def _enviar_al_motor(self, r, g, b, w, bandas6, bandas_dict=None, ahora_ms=0.0):
         salidas = self.motor_dmx.salidas_activas_efecto or [1]
@@ -707,6 +938,11 @@ class CapturadorAudioSistema:
                     if self._env_por_tira[idx] < 0.015:
                         self._env_por_tira[idx] = 0.0
 
+                if en_tira > self._pico_retenido_tira[idx]:
+                    self._pico_retenido_tira[idx] = en_tira
+                else:
+                    self._pico_retenido_tira[idx] = max(0.0, self._pico_retenido_tira[idx] * 0.94 - 0.004)
+
                 reaccion = regla.get("reaccion", "apagado_enciende")
                 if reaccion == "fijo_brillo":
                     intensidad = 1.0
@@ -716,6 +952,16 @@ class CapturadorAudioSistema:
                     intensidad = max(0.0, 1.0 - max(self._pulso_por_tira[idx], self._env_por_tira[idx]))
                 elif reaccion == "estrobo_golpe":
                     intensidad = 1.0 if self._pulso_por_tira[idx] > 0.55 else 0.0
+                elif reaccion == "pico_retenido":
+                    intensidad = self._pico_retenido_tira[idx]
+                elif reaccion == "respiracion_banda":
+                    onda_r = 0.25 + 0.75 * ((math.sin(ahora_ms * 0.003 + idx * 0.9) + 1.0) / 2.0)
+                    intensidad = min(1.0, onda_r * (0.35 + self._env_por_tira[idx] * 0.9))
+                elif reaccion == "doble_destello":
+                    dt_t = ahora_ms - self._ultimo_golpe_tira_ms[idx]
+                    intensidad = 1.0 if (dt_t < 65 or (115 <= dt_t < 180)) else 0.0
+                elif reaccion == "flujo_ataque":
+                    intensidad = min(1.0, bandas_dict.get("flujo", 0.0) * 1.35 * gan_tira)
                 else:
                     intensidad = max(self._pulso_por_tira[idx] * 0.9, self._env_por_tira[idx])
 
@@ -743,6 +989,19 @@ class CapturadorAudioSistema:
                 elif modo_col == "espectro":
                     cr, cg, cb, cw = r, g, b, w
                     escala = max_b
+                elif modo_col == "timbre_brillo":
+                    tono_t = (bandas_dict.get("centroide", 0.4) + idx * 0.08) % 1.0
+                    rf, gf, bf = colorsys.hsv_to_rgb(tono_t, 1.0, 1.0)
+                    cr, cg, cb, cw = rf * 255.0, gf * 255.0, bf * 255.0, 0
+                elif modo_col == "arcoiris_banda":
+                    self._fase_tira[idx] = (self._fase_tira[idx] + 0.003 + en_tira * 0.03) % 1.0
+                    rf, gf, bf = colorsys.hsv_to_rgb(self._fase_tira[idx], 1.0, 1.0)
+                    cr, cg, cb, cw = rf * 255.0, gf * 255.0, bf * 255.0, 0
+                elif modo_col == "calido_frio":
+                    cr = 255.0 * en_tira
+                    cg = 120.0 * en_tira + 80.0 * (1.0 - en_tira)
+                    cb = 255.0 * (1.0 - en_tira)
+                    cw = 90.0 * en_tira
                 else:
                     cr, cg, cb, _ = _hex_a_rgbw(regla.get("color", "#ff0033"))
                     cw = int(regla.get("blanco", 0))

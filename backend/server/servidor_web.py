@@ -65,6 +65,17 @@ class ManejadorWebSocketDMX(tornado.websocket.WebSocketHandler):
                 cls.clientes_conectados.discard(cliente)
 
     @classmethod
+    def difundir_trama_vivo(cls, motor_dmx):
+        if not cls.clientes_conectados:
+            return
+        mensaje = json.dumps({"tipo": "trama_vivo", "c": motor_dmx.canales_salida})
+        for cliente in list(cls.clientes_conectados):
+            try:
+                cliente.write_message(mensaje)
+            except Exception:
+                cls.clientes_conectados.discard(cliente)
+
+    @classmethod
     def difundir_telemetria_audio(cls, capturador_audio):
         if not cls.clientes_conectados or not capturador_audio or not capturador_audio.activo:
             return
@@ -153,7 +164,19 @@ class ManejadorWebSocketDMX(tornado.websocket.WebSocketHandler):
                 datos.get("salidas"),
                 datos.get("color_primario"),
                 datos.get("color_secundario"),
+                datos.get("efecto_secundario"),
+                datos.get("modo_mezcla"),
+                datos.get("intensidad_secundario"),
             )
+        elif accion == "mix_efectos":
+            self._detener_audio_sistema_si_activo()
+            self.motor_dmx.configurar_mix_efectos(
+                datos.get("activo", False),
+                datos.get("intervalo_seg"),
+                datos.get("categoria"),
+            )
+        elif accion == "modo_prueba":
+            self.motor_dmx.configurar_modo_prueba(datos.get("activo", False))
         elif accion == "salidas_activas":
             self.motor_dmx.configurar_salidas_activas(datos.get("salidas", [1]))
         elif accion == "reconectar":

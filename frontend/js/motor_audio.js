@@ -67,6 +67,21 @@ const PALETAS_MUSICALES = {
   ],
 };
 
+function hsvARgb(h, s, v) {
+  const hh = ((h % 1) + 1) % 1 * 6;
+  const c = v * s;
+  const x = c * (1 - Math.abs((hh % 2) - 1));
+  const m = v - c;
+  let r = 0, g = 0, b = 0;
+  if (hh < 1) [r, g, b] = [c, x, 0];
+  else if (hh < 2) [r, g, b] = [x, c, 0];
+  else if (hh < 3) [r, g, b] = [0, c, x];
+  else if (hh < 4) [r, g, b] = [0, x, c];
+  else if (hh < 5) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
+}
+
 function convertirHexARGBW(hex) {
   const limpio = String(hex || "#ff0055").replace("#", "");
   if (limpio.length !== 6) return [255, 0, 85, 0];
@@ -112,12 +127,32 @@ class MotorAudioReactivo {
     this.curvaRespuesta = "dinamica";
     this.invertirReaccion = false;
     this.flashBlancoGolpe = false;
+    this.autoDjActivo = false;
+    this.autoMixAudioActivo = false;
+    this.autoMixAudioSeg = 20;
+    this.modoDemoActivo = false;
+    this.bpmDemo = 124;
 
     // Estado interno DSP
     this._idAnimacion = null;
     this._ultimoEnvioMs = 0;
     this._historialEnergia = new Array(28).fill(0);
     this._indiceHistorial = 0;
+    this._historialLargoEnergia = new Array(90).fill(0);
+    this._indiceLargo = 0;
+    this._historialFlujo = new Array(24).fill(0);
+    this._indiceFlujo = 0;
+    this._espectroPrevio = null;
+    this._centroideSuavizado = 0.35;
+    this._centroidePrevio = 0.35;
+    this._flujoActual = 0;
+    this._bpmEstimado = 120;
+    this._tiemposGolpesMs = [];
+    this._ultimoEvalAutoDjMs = 0;
+    this._ultimoCambioAutoMixMs = 0;
+    this.autoDjPerfil = "Manual";
+    this.autoDjDetalle = "";
+    this._ventanaDj = { bajos: [], medios: [], agudos: [], centroide: [], energia: [], flujo: [] };
     this._ultimoGolpeMs = 0;
     this._contadorGolpes = 0;
     this._puertaAbiertaPrevia = false;
@@ -133,6 +168,8 @@ class MotorAudioReactivo {
     this._colorSuavizado = { r: 0, g: 0, b: 0, w: 0 };
     this._envPorTira = [0, 0, 0, 0, 0, 0];
     this._pulsoPorTira = [0, 0, 0, 0, 0, 0];
+    this._picoRetenidoTira = [0, 0, 0, 0, 0, 0];
+    this._faseTira = [0, 0.16, 0.33, 0.5, 0.66, 0.83];
     this._colorIdxPorTira = [0, 1, 2, 3, 4, 0];
     this._ultimoGolpeTiraMs = [0, 0, 0, 0, 0, 0];
     this._tiraEncendidaPrevia = [false, false, false, false, false, false];
@@ -253,8 +290,18 @@ class MotorAudioReactivo {
     }
   }
 
+  iniciarDemoSintetica(bpm = 124) {
+    this.elementoAudio.pause();
+    this._detenerStreamExterno();
+    this.bpmDemo = Math.max(60, Math.min(180, Number(bpm) || 124));
+    this.modoDemoActivo = true;
+    this.activo = true;
+    this._iniciarBucle();
+  }
+
   detener() {
     this.activo = false;
+    this.modoDemoActivo = false;
     this._calibrando = false;
     if (this._idAnimacion) {
       cancelAnimationFrame(this._idAnimacion);
@@ -265,19 +312,44 @@ class MotorAudioReactivo {
     this._limpiarCanvas();
   }
 
-  _limpiarCanvas() {
-    this.ctxCanvas.fillStyle = "#0a0c13";
-    this.ctxCanvas.fillRect(0, 0, this.canvas.width, this.canvas.height);
+  _llenarEspectroDemo(datos, marcaTiempo) {
+    const t = marcaTiempo / 1000;
+    const periodo = 60 / this.bpmDemo;
+    const faseBeat = (t % periodo) / periodo;
+    const compas = Math.floor(t / (periodo * 4)) % 8;
+    // Simula seccion calmada en compas 3 y drop explosivo en compas 4-5
+    const esCalma = compas === 3;
+    const esDrop = compas === 4 || compas === 5;
+    const kick = Math.pow(Math.max(0, 1 - faseBeat * 4.2), 2.4) * (esCalma ? 0.25 : esDrop ? 1.0 : 0.85);
+    const snareFase = ((t + periodo * 0.5) % (periodo * 2)) / (periodo * 2);
+    const snare = Math.pow(Math.max(0, 1 - snareFase * 9.0), 2.0) * (esCalma ? 0.15 : 0.78);
+    const hihatFase = (t % (periodo * 0.5)) / (periodo * 0.5);
+    const hihat = Math.pow(Math.max(0, 1 - hihatFase * 7.0), 2.2) * (esDrop ? 0.85 : 0.45);
+    const melodia = 0.28 + 0.35 * ((Math.sin(t * 2.1) + 1) / 2) + (esDrop ? 0.25 : 0);
+
+    for (let i = 0; i < datos.length; i++) {
+      let v = 0;
+      if (i < 11) v = kick * (1 - i / 14);
+      else if (i < 52) v = melodia * (0.65 + 0.35 * Math.sin(i * 0.35 + t * 4)) + snare * 0.55;
+      else if (i < 165) v = hihat * (0.7 + 0.3 * Math.cos(i * 0.2 - t * 6)) + snare * 0.35;
+      else v = hihat * 0.25;
+      datos[i] = Math.max(0, Math.min(255, Math.round(v * 245)));
+    }
   }
 
   _iniciarBucle() {
     if (this._idAnimacion) cancelAnimationFrame(this._idAnimacion);
-    const datosFrecuencia = new Uint8Array(this.analizador.frequencyBinCount);
+    const tamBins = this.analizador ? this.analizador.frequencyBinCount : 256;
+    const datosFrecuencia = new Uint8Array(tamBins);
 
     const procesarCuadro = (marcaTiempo) => {
       if (!this.activo) return;
 
-      this.analizador.getByteFrequencyData(datosFrecuencia);
+      if (this.modoDemoActivo || !this.analizador) {
+        this._llenarEspectroDemo(datosFrecuencia, marcaTiempo);
+      } else {
+        this.analizador.getByteFrequencyData(datosFrecuencia);
+      }
 
       // 1. Extraer 6 bandas para ecualizador multi-tira y 3 bandas principales
       const b1 = this._promedioRango(datosFrecuencia, 1, 4) / 255;    // Sub-graves
@@ -352,7 +424,54 @@ class MotorAudioReactivo {
       else if (this.curvaRespuesta === "agresiva") energiaContraste = Math.pow(energiaLineal, 3.0);
       else if (this.curvaRespuesta === "logaritmica") energiaContraste = Math.sqrt(energiaLineal);
 
-      // 6. Detector de Golpe / Transiente con criterios configurables
+      // Nuevas métricas espectrales: flujo (ataque/onset) y centroide (timbre/brillo)
+      let flujoCrudo = 0;
+      if (this._espectroPrevio && this._espectroPrevio.length === datosFrecuencia.length) {
+        let sumaPos = 0;
+        for (let i = 1; i < 160; i++) {
+          const d = (datosFrecuencia[i] - this._espectroPrevio[i]) / 255;
+          if (d > 0) sumaPos += d;
+        }
+        flujoCrudo = (sumaPos / 160) * 8.5 * factorGanancia;
+      }
+      if (!this._espectroPrevio || this._espectroPrevio.length !== datosFrecuencia.length) {
+        this._espectroPrevio = new Uint8Array(datosFrecuencia.length);
+      }
+      this._espectroPrevio.set(datosFrecuencia);
+      const flujo = Math.max(0, Math.min(1, flujoCrudo));
+      this._flujoActual = flujo;
+
+      let sumaPond = 0;
+      let sumaMag = 0;
+      for (let i = 1; i < 160; i++) {
+        const mag = datosFrecuencia[i] / 255;
+        sumaPond += i * mag;
+        sumaMag += mag;
+      }
+      const centroideCrudo = sumaMag > 0.01 ? Math.min(1, Math.log10(1 + (sumaPond / sumaMag)) / 2.15) : this._centroideSuavizado;
+      this._centroidePrevio = this._centroideSuavizado;
+      this._centroideSuavizado = this._centroideSuavizado * 0.72 + centroideCrudo * 0.28;
+      const saltoCentroide = Math.abs(this._centroideSuavizado - this._centroidePrevio);
+
+      const presenciaVocal = Math.min(1, b4 * factorGanancia);
+      const brilloAgudo = Math.min(1, (b5 * 0.45 + b6 * 0.55) * factorGanancia);
+
+      const promedioLargo =
+        this._historialLargoEnergia.reduce((a, b) => a + b, 0) / this._historialLargoEnergia.length;
+      this._historialLargoEnergia[this._indiceLargo] = nivelProcesado;
+      this._indiceLargo = (this._indiceLargo + 1) % this._historialLargoEnergia.length;
+      const esDrop = Boolean(
+        this._puertaAbierta &&
+          nivelProcesado > Math.max(0.45, promedioLargo * 1.55) &&
+          flujo > 0.35
+      );
+
+      const promedioFlujo =
+        this._historialFlujo.reduce((a, b) => a + b, 0) / this._historialFlujo.length;
+      this._historialFlujo[this._indiceFlujo] = flujo;
+      this._indiceFlujo = (this._indiceFlujo + 1) % this._historialFlujo.length;
+
+      // 6. Detector de Golpe / Transiente y criterios espectrales configurables
       const promedioReciente =
         this._historialEnergia.reduce((a, b) => a + b, 0) / this._historialEnergia.length;
       this._historialEnergia[this._indiceHistorial] = nivelProcesado;
@@ -368,6 +487,34 @@ class MotorAudioReactivo {
         if (this._puertaAbierta && !this._puertaAbiertaPrevia && pasoCooldown) {
           esGolpe = true;
           dispararCambioColor = true;
+        }
+      } else if (this.criterioDisparo === "flujo_espectral") {
+        if (this._puertaAbierta && flujo > Math.max(0.24, promedioFlujo * 1.45) && pasoCooldown) {
+          esGolpe = true;
+          dispararCambioColor = true;
+        }
+      } else if (this.criterioDisparo === "cambio_brillo") {
+        if (this._puertaAbierta && saltoCentroide > 0.055 && pasoCooldown) {
+          esGolpe = true;
+          dispararCambioColor = true;
+        }
+      } else if (this.criterioDisparo === "pico_vocal") {
+        if (this._puertaAbierta && presenciaVocal >= Math.max(0.30, this.umbralDisparo * 0.9) && pasoCooldown) {
+          esGolpe = true;
+          dispararCambioColor = true;
+        }
+      } else if (this.criterioDisparo === "pico_agudos") {
+        if (this._puertaAbierta && brilloAgudo >= Math.max(0.26, this.umbralDisparo * 0.85) && pasoCooldown) {
+          esGolpe = true;
+          dispararCambioColor = true;
+        }
+      } else if (this.criterioDisparo === "drop_musical") {
+        if (esDrop && pasoCooldown) {
+          esGolpe = true;
+          dispararCambioColor = true;
+        } else if (this._puertaAbierta && superaUmbral && saltoReal && pasoCooldown) {
+          esGolpe = true;
+          dispararCambioColor = false;
         }
       } else if (this._puertaAbierta && superaUmbral && saltoReal && pasoCooldown) {
         esGolpe = true;
@@ -386,6 +533,19 @@ class MotorAudioReactivo {
       this._puertaAbiertaPrevia = this._puertaAbierta;
 
       if (esGolpe) {
+        if (this._ultimoGolpeMs > 0) {
+          const deltaBeat = marcaTiempo - this._ultimoGolpeMs;
+          if (deltaBeat >= 260 && deltaBeat <= 1250) {
+            this._tiemposGolpesMs.push(deltaBeat);
+            if (this._tiemposGolpesMs.length > 8) this._tiemposGolpesMs.shift();
+            if (this._tiemposGolpesMs.length >= 3) {
+              const ord = [...this._tiemposGolpesMs].sort((a, b) => a - b);
+              const med = ord[Math.floor(ord.length / 2)];
+              const bpmNuevo = Math.max(55, Math.min(195, 60000 / med));
+              this._bpmEstimado = this._bpmEstimado * 0.7 + bpmNuevo * 0.3;
+            }
+          }
+        }
         this._ultimoGolpeMs = marcaTiempo;
         this._pulsoGolpe = 1.0;
         if (dispararCambioColor) {
@@ -398,6 +558,19 @@ class MotorAudioReactivo {
       } else {
         this._pulsoGolpe = Math.max(0, this._pulsoGolpe * this.velocidadCaida);
         if (this._pulsoGolpe < 0.02) this._pulsoGolpe = 0;
+      }
+
+      if (this.autoDjActivo) {
+        this._evaluarAutoDj(marcaTiempo, bajosEsc, mediosEsc, agudosEsc, this._centroideSuavizado, nivelProcesado, flujo, esDrop);
+      } else if (this.autoMixAudioActivo && marcaTiempo - this._ultimoCambioAutoMixMs >= this.autoMixAudioSeg * 1000) {
+        this._ultimoCambioAutoMixMs = marcaTiempo;
+        const modosMix = [
+          "apagado_cambia", "espectro", "club", "pulso_doble", "sidechain_inverso",
+          "fuego_musical", "arcoiris_ritmo", "aurora_musical", "psicodelico",
+          "timbre_color", "ataque_espectral", "onda_chill",
+        ];
+        const iAct = modosMix.indexOf(this.modoReactivo);
+        this.modoReactivo = modosMix[(iAct + 1) % modosMix.length];
       }
 
       // 7. Envolvente dinámica (ataque rápido, caída limpia según slider)
@@ -420,7 +593,18 @@ class MotorAudioReactivo {
           this._puertaAbierta ? agudosEsc : 0,
           esGolpe,
           this._puertaAbierta,
-          nivelProcesado
+          nivelProcesado,
+          {
+            flujo: this._puertaAbierta ? flujo : 0,
+            centroide: this._centroideSuavizado,
+            bpmEstimado: Math.round(this._bpmEstimado),
+            esDrop,
+            autoDjActivo: this.autoDjActivo,
+            autoDjPerfil: this.autoDjPerfil,
+            autoDjDetalle: this.autoDjDetalle,
+            modoActual: this.modoReactivo,
+            paletaActual: this.paletaActiva,
+          }
         );
       }
 
@@ -443,6 +627,8 @@ class MotorAudioReactivo {
             medios: mediosEsc,
             agudos: agudosEsc,
             todo: nivelProcesado,
+            flujo,
+            centroide: this._centroideSuavizado,
           };
           this.alGenerarTrama({
             color,
@@ -468,6 +654,75 @@ class MotorAudioReactivo {
     };
 
     this._idAnimacion = requestAnimationFrame(procesarCuadro);
+  }
+
+  _limpiarCanvas() {
+    this.ctxCanvas.fillStyle = "#0a0c13";
+    this.ctxCanvas.fillRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
+  _evaluarAutoDj(ahoraMs, bajos, medios, agudos, centroide, nivel, flujo, esDrop) {
+    const v = this._ventanaDj;
+    v.bajos.push(bajos); v.medios.push(medios); v.agudos.push(agudos);
+    v.centroide.push(centroide); v.energia.push(nivel); v.flujo.push(flujo);
+    if (v.energia.length > 140) {
+      v.bajos.shift(); v.medios.shift(); v.agudos.shift();
+      v.centroide.shift(); v.energia.shift(); v.flujo.shift();
+    }
+    if (!esDrop && ahoraMs - this._ultimoEvalAutoDjMs < 3500) return;
+    if (v.energia.length < 25) return;
+
+    this._ultimoEvalAutoDjMs = ahoraMs;
+    const prom = (arr) => arr.reduce((a, b) => a + b, 0) / arr.length;
+    const mEn = prom(v.energia);
+    const mB = prom(v.bajos);
+    const mM = prom(v.medios);
+    const mC = prom(v.centroide);
+    const mF = prom(v.flujo);
+    const bpm = this._bpmEstimado;
+
+    if (esDrop || (mEn > 0.60 && mF > 0.30)) {
+      this.autoDjPerfil = "Climax / Drop";
+      this.modoReactivo = esDrop ? "pulso_doble" : "club";
+      this.paletaActiva = "rave";
+      this.criterioDisparo = "golpe_beat";
+      this.curvaRespuesta = "agresiva";
+      this.flashBlancoGolpe = true;
+      this.velocidadCaida = 0.74;
+    } else if (bpm >= 116 && mB >= 0.36) {
+      this.autoDjPerfil = "Electronica / Club";
+      this.modoReactivo = mC > 0.48 ? "sidechain_inverso" : "apagado_cambia";
+      this.paletaActiva = mC > 0.45 ? "neon" : "vaporwave";
+      this.criterioDisparo = "cada_2_golpes";
+      this.curvaRespuesta = "dinamica";
+      this.flashBlancoGolpe = true;
+      this.velocidadCaida = 0.78;
+    } else if (mB > mM * 1.15 && mEn >= 0.34) {
+      this.autoDjPerfil = "Urbano / Bass";
+      this.modoReactivo = bpm < 108 ? "solo_bombo" : "fuego_musical";
+      this.paletaActiva = "fuego";
+      this.criterioDisparo = "golpe_beat";
+      this.curvaRespuesta = "agresiva";
+      this.flashBlancoGolpe = false;
+      this.velocidadCaida = 0.76;
+    } else if (mEn < 0.32 || bpm < 92) {
+      this.autoDjPerfil = "Chill / Acustica";
+      this.modoReactivo = mC > 0.45 ? "aurora_musical" : "onda_chill";
+      this.paletaActiva = mC > 0.45 ? "oceano" : "vaporwave";
+      this.criterioDisparo = "cambio_brillo";
+      this.curvaRespuesta = "logaritmica";
+      this.flashBlancoGolpe = false;
+      this.velocidadCaida = 0.90;
+    } else {
+      this.autoDjPerfil = "Pop / Rock / Melodico";
+      this.modoReactivo = mF > 0.22 ? "ataque_espectral" : "timbre_color";
+      this.paletaActiva = mC > 0.50 ? "tropical" : "arcoiris";
+      this.criterioDisparo = "flujo_espectral";
+      this.curvaRespuesta = "dinamica";
+      this.flashBlancoGolpe = false;
+      this.velocidadCaida = 0.82;
+    }
+    this.autoDjDetalle = `${this.modoReactivo} | ${this.paletaActiva} | ${Math.round(bpm)} BPM`;
   }
 
   calcularMapaPorReglas(reglas, trama) {
@@ -507,13 +762,28 @@ class MotorAudioReactivo {
         if (this._envPorTira[idx] < 0.015) this._envPorTira[idx] = 0;
       }
 
+      if (enTira > this._picoRetenidoTira[idx]) {
+        this._picoRetenidoTira[idx] = enTira;
+      } else {
+        this._picoRetenidoTira[idx] = Math.max(0, this._picoRetenidoTira[idx] * 0.94 - 0.004);
+      }
+
       const reaccion = regla.reaccion || "apagado_enciende";
       let intens = 0;
       if (reaccion === "fijo_brillo") intens = 1.0;
       else if (reaccion === "pulso_golpe") intens = this._pulsoPorTira[idx];
       else if (reaccion === "invertido") intens = Math.max(0, 1 - Math.max(this._pulsoPorTira[idx], this._envPorTira[idx]));
       else if (reaccion === "estrobo_golpe") intens = this._pulsoPorTira[idx] > 0.55 ? 1.0 : 0.0;
-      else intens = Math.max(this._pulsoPorTira[idx] * 0.9, this._envPorTira[idx]);
+      else if (reaccion === "pico_retenido") intens = this._picoRetenidoTira[idx];
+      else if (reaccion === "respiracion_banda") {
+        const ondaR = 0.25 + 0.75 * ((Math.sin(ahora * 0.003 + idx * 0.9) + 1) / 2);
+        intens = Math.min(1, ondaR * (0.35 + this._envPorTira[idx] * 0.9));
+      } else if (reaccion === "doble_destello") {
+        const dtT = ahora - this._ultimoGolpeTiraMs[idx];
+        intens = (dtT < 65 || (dtT >= 115 && dtT < 180)) ? 1.0 : 0.0;
+      } else if (reaccion === "flujo_ataque") {
+        intens = Math.min(1, (bandas.flujo || 0) * 1.35 * gan);
+      } else intens = Math.max(this._pulsoPorTira[idx] * 0.9, this._envPorTira[idx]);
 
       const minB = Number(regla.min_brillo || 0) / 100;
       const maxB = Number(regla.max_brillo ?? 100) / 100;
@@ -539,6 +809,18 @@ class MotorAudioReactivo {
       } else if (regla.modo_color === "espectro") {
         ({ r: cr, g: cg, b: cb, w: cw } = trama.color);
         escala = maxB;
+      } else if (regla.modo_color === "timbre_brillo") {
+        [cr, cg, cb] = hsvARgb((bandas.centroide || 0.4) + idx * 0.08, 1, 1);
+        cw = 0;
+      } else if (regla.modo_color === "arcoiris_banda") {
+        this._faseTira[idx] = (this._faseTira[idx] + 0.003 + enTira * 0.03) % 1;
+        [cr, cg, cb] = hsvARgb(this._faseTira[idx], 1, 1);
+        cw = 0;
+      } else if (regla.modo_color === "calido_frio") {
+        cr = 255 * enTira;
+        cg = 120 * enTira + 80 * (1 - enTira);
+        cb = 255 * (1 - enTira);
+        cw = 90 * enTira;
       } else {
         [cr, cg, cb] = convertirHexARGBW(regla.color || "#ff0033");
         cw = Number(regla.blanco || 0);
@@ -721,6 +1003,13 @@ class MotorAudioReactivo {
       const baseV = 0.25 + env * 0.75;
       const ondaV = 0.88 + 0.12 * Math.sin(marcaTiempo * 0.013) * Math.cos(marcaTiempo * 0.007);
       r = 255 * baseV * ondaV; g = 115 * baseV * ondaV; b = 12 * baseV; w = 110 * baseV * ondaV;
+    } else if (this.modoReactivo === "timbre_color") {
+      const br = Math.max(0.08, Math.min(1, Math.max(env, this._flujoActual * 0.9)));
+      [r, g, b] = hsvARgb(this._centroideSuavizado * 0.85, 0.95, br);
+      w = this._centroideSuavizado > 0.72 ? 140 * this._flujoActual : 0;
+    } else if (this.modoReactivo === "ataque_espectral") {
+      const imp = Math.min(1, Math.max(this._flujoActual * 1.35, pulso * 0.9));
+      r = colorActual[0] * imp; g = colorActual[1] * imp; b = colorActual[2] * imp; w = colorActual[3] * imp;
     }
 
     if (this.invertirReaccion && !["sidechain_inverso", "aplauso_switch"].includes(this.modoReactivo)) {
