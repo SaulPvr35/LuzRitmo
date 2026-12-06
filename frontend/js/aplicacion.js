@@ -943,6 +943,13 @@ class AplicacionDMX {
       const msg = JSON.parse(evento.data);
       if (msg.tipo === "estado") this._aplicarEstadoServidor(msg.datos);
       else if (msg.tipo === "telemetria_audio") this._pintarTelemetriaAudioSistema(msg.datos);
+      else if (msg.tipo === "escenas" && Array.isArray(msg.datos)) {
+        this.escenas = msg.datos;
+        this._renderizarEscenas();
+      } else if (msg.tipo === "secuencias" && Array.isArray(msg.datos)) {
+        this.secuencias = msg.datos;
+        this._renderizarSecuencias();
+      }
     };
 
     this.socket.onclose = () => {
@@ -982,12 +989,10 @@ class AplicacionDMX {
   }
 
   _sincronizarParamsAudioSistema() {
-    if (this.audioSistemaActivo) {
-      this._enviarWS({
-        accion: "audio_sistema_params",
-        params: this._obtenerParametrosAudioActuales(),
-      });
-    }
+    this._enviarWS({
+      accion: "audio_sistema_params",
+      params: this._obtenerParametrosAudioActuales(),
+    });
   }
 
   _pintarTelemetriaAudioSistema(t) {
@@ -1108,6 +1113,32 @@ class AplicacionDMX {
     if (this.dom.selectModoMezcla && document.activeElement !== this.dom.selectModoMezcla && estado.modo_mezcla_efectos) {
       this.dom.selectModoMezcla.value = estado.modo_mezcla_efectos;
     }
+    if (typeof estado.velocidad_efecto === "number" && document.activeElement !== this.dom.sliderVelocidadEfecto) {
+      this.dom.sliderVelocidadEfecto.value = estado.velocidad_efecto;
+      this.dom.textoVelocidadEfecto.textContent = `${estado.velocidad_efecto}%`;
+    }
+    if (estado.color_efecto_primario && document.activeElement !== this.dom.colorEfectoPrimario) {
+      this.dom.colorEfectoPrimario.value = estado.color_efecto_primario;
+    }
+    if (estado.color_efecto_secundario && document.activeElement !== this.dom.colorEfectoSecundario) {
+      this.dom.colorEfectoSecundario.value = estado.color_efecto_secundario;
+    }
+    if (this.dom.inputMixIntervalo && typeof estado.mix_intervalo_seg === "number" && document.activeElement !== this.dom.inputMixIntervalo) {
+      this.dom.inputMixIntervalo.value = estado.mix_intervalo_seg;
+    }
+    if (this.dom.selectMixCategoria && estado.mix_categoria && document.activeElement !== this.dom.selectMixCategoria) {
+      this.dom.selectMixCategoria.value = estado.mix_categoria;
+    }
+    if (this.dom.sliderIntensidadCapa2 && typeof estado.intensidad_efecto_secundario === "number" && document.activeElement !== this.dom.sliderIntensidadCapa2) {
+      this.dom.sliderIntensidadCapa2.value = estado.intensidad_efecto_secundario;
+      if (this.dom.valIntensidadCapa2) this.dom.valIntensidadCapa2.textContent = `${estado.intensidad_efecto_secundario}%`;
+    }
+    if (Array.isArray(estado.salidas_activas) && estado.salidas_activas.length) {
+      this.salidasActivas = estado.salidas_activas.slice();
+      document.querySelectorAll(".chip-salida").forEach((chip) => {
+        chip.classList.toggle("activa", this.salidasActivas.includes(Number(chip.dataset.salida)));
+      });
+    }
 
     this.dom.gridEfectos.querySelectorAll(".tarjeta-efecto").forEach((b) => {
       b.classList.toggle("activo", b.dataset.efecto === estado.efecto && estado.modo === "efecto");
@@ -1124,13 +1155,90 @@ class AplicacionDMX {
       }
     });
 
-    if (estado.configuracion && !this._configPintada) {
-      this._aplicarConfiguracionUI(estado.configuracion);
-      this._configPintada = true;
+    if (estado.configuracion) {
+      const hashCfg = JSON.stringify(estado.configuracion);
+      if (hashCfg !== this._ultimoHashConfig) {
+        this._ultimoHashConfig = hashCfg;
+        this._aplicarConfiguracionUI(estado.configuracion);
+      }
+    }
+
+    if (estado.audio_params) {
+      const hashAudio = JSON.stringify(estado.audio_params);
+      if (hashAudio !== this._ultimoHashAudioParams) {
+        this._ultimoHashAudioParams = hashAudio;
+        this._aplicarParametrosAudioUI(estado.audio_params);
+      }
     }
 
     this._sincronizarFadersRGBW();
     this._actualizarPreview6Tiras(estado.canales_salida);
+  }
+
+  _aplicarParametrosAudioUI(p) {
+    if (!p || !this.motorAudio) return;
+    if (p.modo_reactivo) {
+      this.motorAudio.modoReactivo = p.modo_reactivo;
+      document.querySelectorAll(".chip-modo").forEach((c) => {
+        c.classList.toggle("activo", c.dataset.modoAudio === p.modo_reactivo);
+      });
+    }
+    if (p.paleta_activa && document.activeElement !== this.dom.selectorPaletaAudio) {
+      this.motorAudio.paletaActiva = p.paleta_activa;
+      this.dom.selectorPaletaAudio.value = p.paleta_activa;
+      this.dom.cajaColoresPersonalizados.classList.toggle("oculto", p.paleta_activa !== "personalizada");
+    }
+    if (Array.isArray(p.colores_personalizados) && p.colores_personalizados.length >= 3) {
+      this.motorAudio.coloresPersonalizados = p.colores_personalizados.slice(0, 3);
+      [this.dom.colorAudio1, this.dom.colorAudio2, this.dom.colorAudio3].forEach((inp, idx) => {
+        if (inp && document.activeElement !== inp) inp.value = p.colores_personalizados[idx];
+      });
+    }
+    if (p.distribucion_salidas && document.activeElement !== this.dom.selectorDistribucionAudio) {
+      this.motorAudio.distribucionSalidas = p.distribucion_salidas;
+      this.dom.selectorDistribucionAudio.value = p.distribucion_salidas;
+    }
+    if (p.filtro_frecuencia && document.activeElement !== this.dom.selectorFiltroFrecuencia) {
+      this.motorAudio.filtroFrecuencia = p.filtro_frecuencia;
+      this.dom.selectorFiltroFrecuencia.value = p.filtro_frecuencia;
+    }
+    if (typeof p.agc_activo === "boolean" && document.activeElement !== this.dom.checkAgc) {
+      this.motorAudio.agcActivo = p.agc_activo;
+      this.dom.checkAgc.checked = p.agc_activo;
+    }
+    const syncSlider = (idSlider, idTexto, valor, texto) => {
+      const s = document.getElementById(idSlider);
+      const t = document.getElementById(idTexto);
+      if (s && document.activeElement !== s) s.value = valor;
+      if (t) t.textContent = texto;
+    };
+    if (typeof p.puerta_ruido === "number") {
+      this.motorAudio.puertaRuido = p.puerta_ruido;
+      const pct = Math.round(p.puerta_ruido * 100);
+      syncSlider("sliderPuertaRuido", "valPuertaRuido", pct, `${pct}%`);
+    }
+    if (typeof p.umbral_disparo === "number") {
+      this.motorAudio.umbralDisparo = p.umbral_disparo;
+      const pct = Math.round(p.umbral_disparo * 100);
+      syncSlider("sliderUmbralDisparo", "valUmbralDisparo", pct, `${pct}%`);
+    }
+    if (typeof p.ganancia_entrada === "number") {
+      this.motorAudio.gananciaEntrada = p.ganancia_entrada;
+      syncSlider("sliderGananciaEntrada", "valGananciaEntrada", p.ganancia_entrada, `${p.ganancia_entrada.toFixed(1)}x`);
+    }
+    if (typeof p.velocidad_caida === "number") {
+      this.motorAudio.velocidadCaida = p.velocidad_caida;
+      const pct = Math.round(p.velocidad_caida * 100);
+      syncSlider("sliderCaida", "valCaida", pct, `${pct}%`);
+    }
+    if (typeof p.cooldown_cambio_ms === "number") {
+      this.motorAudio.cooldownCambioMs = p.cooldown_cambio_ms;
+      syncSlider("sliderCooldown", "valCooldown", p.cooldown_cambio_ms, `${p.cooldown_cambio_ms} ms`);
+    }
+    if (typeof p.brillo_minimo === "number") {
+      this.motorAudio.brilloMinimo = p.brillo_minimo;
+      syncSlider("sliderBrilloMin", "valBrilloMin", p.brillo_minimo, `${p.brillo_minimo}`);
+    }
   }
 
   _sincronizarFadersRGBW() {

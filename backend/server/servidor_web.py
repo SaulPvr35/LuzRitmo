@@ -5,9 +5,13 @@ Incluye endpoints para estado, escenas, secuencias (chaser), configuración y re
 
 import json
 import os
+import re
 import socket
+import time
 import tornado.web
 import tornado.websocket
+
+TOKEN_INICIO_CACHE = str(int(time.time()))
 
 
 def obtener_ip_local_lan():
@@ -24,10 +28,13 @@ class ManejadorWebSocketDMX(tornado.websocket.WebSocketHandler):
     """Canal bidireccional de baja latencia para faders, pads en vivo, audio reactivo y chaser."""
 
     clientes_conectados = set()
+    _capturador_global = None
 
     def initialize(self, motor_dmx, capturador_audio=None):
         self.motor_dmx = motor_dmx
         self.capturador_audio = capturador_audio
+        if capturador_audio is not None:
+            ManejadorWebSocketDMX._capturador_global = capturador_audio
 
     def check_origin(self, origin):
         return True
@@ -39,12 +46,18 @@ class ManejadorWebSocketDMX(tornado.websocket.WebSocketHandler):
     def on_close(self):
         self.clientes_conectados.discard(self)
 
+    @classmethod
+    def _construir_estado(cls, motor_dmx, capturador_audio=None):
+        cap = capturador_audio or cls._capturador_global
+        estado = motor_dmx.obtener_estado_completo()
+        estado["audio_sistema_activo"] = bool(cap and cap.activo)
+        if cap is not None:
+            estado["audio_params"] = cap.obtener_parametros()
+        return estado
+
     def enviar_estado(self):
         try:
-            estado = self.motor_dmx.obtener_estado_completo()
-            estado["audio_sistema_activo"] = bool(
-                self.capturador_audio and self.capturador_audio.activo
-            )
+            estado = self._construir_estado(self.motor_dmx, self.capturador_audio)
             self.write_message(json.dumps({"tipo": "estado", "datos": estado}))
         except Exception:
             pass
@@ -53,11 +66,19 @@ class ManejadorWebSocketDMX(tornado.websocket.WebSocketHandler):
     def difundir_estado(cls, motor_dmx, capturador_audio=None):
         if not cls.clientes_conectados:
             return
-        estado = motor_dmx.obtener_estado_completo()
-        estado["audio_sistema_activo"] = bool(
-            capturador_audio and capturador_audio.activo
-        )
+        estado = cls._construir_estado(motor_dmx, capturador_audio)
         mensaje = json.dumps({"tipo": "estado", "datos": estado})
+        for cliente in list(cls.clientes_conectados):
+            try:
+                cliente.write_message(mensaje)
+            except Exception:
+                cls.clientes_conectados.discard(cliente)
+
+    @classmethod
+    def difundir_evento(cls, tipo, datos):
+        if not cls.clientes_conectados:
+            return
+        mensaje = json.dumps({"tipo": tipo, "datos": datos})
         for cliente in list(cls.clientes_conectados):
             try:
                 cliente.write_message(mensaje)
@@ -114,6 +135,7 @@ class ManejadorWebSocketDMX(tornado.websocket.WebSocketHandler):
             return
         elif accion == "audio_sistema_params" and self.capturador_audio:
             self.capturador_audio.actualizar_parametros(datos.get("params", {}))
+            self.difundir_estado(self.motor_dmx, self.capturador_audio)
             return
         elif accion == "audio_sistema_calibrar" and self.capturador_audio:
             self.capturador_audio.iniciar_calibracion(2000)
@@ -216,12 +238,14 @@ class ManejadorEscenasAPI(tornado.web.RequestHandler):
             self.write(json.dumps({"error": "JSON inválido"}))
             return
         escena = self.motor_dmx.guardar_escena(cuerpo.get("nombre", "Nueva Escena"))
+        ManejadorWebSocketDMX.difundir_evento("escenas", self.motor_dmx.escenas)
         self.write(json.dumps({"escena": escena, "escenas": self.motor_dmx.escenas}))
 
     def delete(self, id_escena=None):
         self.set_header("Content-Type", "application/json; charset=utf-8")
         if id_escena:
             self.motor_dmx.eliminar_escena(id_escena)
+            ManejadorWebSocketDMX.difundir_evento("escenas", self.motor_dmx.escenas)
         self.write(json.dumps({"escenas": self.motor_dmx.escenas}))
 
 
@@ -242,6 +266,7 @@ class ManejadorSecuenciasAPI(tornado.web.RequestHandler):
             self.write(json.dumps({"error": "JSON inválido"}))
             return
         secuencia = self.motor_dmx.guardar_secuencia(cuerpo)
+        ManejadorWebSocketDMX.difundir_evento("secuencias", self.motor_dmx.secuencias)
         self.write(
             json.dumps({"secuencia": secuencia, "secuencias": self.motor_dmx.secuencias})
         )
@@ -250,6 +275,7 @@ class ManejadorSecuenciasAPI(tornado.web.RequestHandler):
         self.set_header("Content-Type", "application/json; charset=utf-8")
         if id_secuencia:
             self.motor_dmx.eliminar_secuencia(id_secuencia)
+            ManejadorWebSocketDMX.difundir_evento("secuencias", self.motor_dmx.secuencias)
         self.write(json.dumps({"secuencias": self.motor_dmx.secuencias}))
 
 
@@ -300,6 +326,8 @@ class ManejadorEstaticoSinCache(tornado.web.StaticFileHandler):
 
     def set_extra_headers(self, path):
         self.set_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.set_header("Pragma", "no-cache")
+        self.set_header("Expires", "0")
 
 
 class ManejadorPaginaPrincipal(tornado.web.RequestHandler):
@@ -308,8 +336,13 @@ class ManejadorPaginaPrincipal(tornado.web.RequestHandler):
 
     def get(self):
         self.set_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.set_header("Pragma", "no-cache")
+        self.set_header("Expires", "0")
         with open(os.path.join(self.ruta_frontend, "index.html"), "r", encoding="utf-8") as f:
-            self.write(f.read())
+            html = f.read()
+        # Inyecta token único de arranque para invalidar caché en PC y celular automáticamente
+        html = re.sub(r'(\.(?:css|js))\?v=[^"\']+', rf'\1?v={TOKEN_INICIO_CACHE}', html)
+        self.write(html)
 
 
 def crear_aplicacion_web(motor_dmx, puerto_servidor=8090, capturador_audio=None):

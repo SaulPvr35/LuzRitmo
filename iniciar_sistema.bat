@@ -110,9 +110,11 @@ echo --------------------------------------------------------------------
 echo.
 
 REM =====================================================================
-REM 7. Iniciar servidor LuzRitmo
+REM 7. Limpiar cache de Python (__pycache__) e iniciar servidor sin .pyc
 REM =====================================================================
-python app.py
+for /d /r %%d in (__pycache__) do @if exist "%%d" rd /s /q "%%d" >nul 2>&1
+echo [OK]    Cache interna limpiada automaticamente.
+python -B app.py
 echo.
 echo El servidor se ha detenido.
 pause

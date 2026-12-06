@@ -197,6 +197,24 @@ class CapturadorAudioSistema:
             if "agc_activo" in params:
                 self.agc_activo = bool(params["agc_activo"])
 
+    def obtener_parametros(self):
+        """Devuelve una copia de los parámetros DSP actuales para sincronizar PC y celular."""
+        with self._candado:
+            return {
+                "modo_reactivo": self.modo_reactivo,
+                "paleta_activa": self.paleta_activa,
+                "colores_personalizados": list(self.colores_personalizados),
+                "distribucion_salidas": self.distribucion_salidas,
+                "puerta_ruido": self.puerta_ruido,
+                "umbral_disparo": self.umbral_disparo,
+                "ganancia_entrada": self.ganancia_entrada,
+                "filtro_frecuencia": self.filtro_frecuencia,
+                "velocidad_caida": self.velocidad_caida,
+                "cooldown_cambio_ms": self.cooldown_cambio_ms,
+                "brillo_minimo": self.brillo_minimo,
+                "agc_activo": self.agc_activo,
+            }
+
     def iniciar_calibracion(self, duracion_ms=2000):
         if not self.activo:
             return False
