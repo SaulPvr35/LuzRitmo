@@ -249,15 +249,15 @@ class MotorAudioReactivo {
       this.analizador.getByteFrequencyData(datosFrecuencia);
 
       // 1. Extraer 6 bandas para ecualizador multi-tira y 3 bandas principales
-      const b1 = this._promedioRango(datosFrecuencia, 1, 4) / 255;    // Sub-graves
-      const b2 = this._promedioRango(datosFrecuencia, 5, 10) / 255;   // Bajos / Bombo
-      const b3 = this._promedioRango(datosFrecuencia, 11, 24) / 255;  // Medios-bajos
-      const b4 = this._promedioRango(datosFrecuencia, 25, 50) / 255;  // Medios / Voz
-      const b5 = this._promedioRango(datosFrecuencia, 51, 95) / 255;  // Medios-agudos
-      const b6 = this._promedioRango(datosFrecuencia, 96, 160) / 255; // Agudos / Platillos
+      const b1 = this._promedioRango(datosFrecuencia, 1, 4) / 255;       // Sub-graves
+      const b2 = this._promedioRango(datosFrecuencia, 5, 10) / 255;      // Bajos / Bombo
+      const b3 = this._promedioRango(datosFrecuencia, 11, 24) / 255;     // Medios-bajos
+      const b4 = this._energiaVocalRango(datosFrecuencia, 13, 128);      // Medios / Voz (formantes)
+      const b5 = this._promedioRango(datosFrecuencia, 51, 95) / 255;     // Medios-agudos
+      const b6 = this._promedioRango(datosFrecuencia, 96, 160) / 255;    // Agudos / Platillos
 
       const bajosCrudo = (b1 * 0.6 + b2 * 0.4);
-      const mediosCrudo = (b3 * 0.5 + b4 * 0.5);
+      const mediosCrudo = Math.min(1, Math.max(b4, (b3 + b4) * 0.65));
       const agudosCrudo = (b5 * 0.5 + b6 * 0.5);
 
       // 2. Energía según filtro seleccionado
@@ -359,7 +359,7 @@ class MotorAudioReactivo {
       if (this.alActualizarMedidores) {
         this.alActualizarMedidores(
           this._puertaAbierta ? bajosEsc : 0,
-          this._puertaAbierta ? mediosEsc : 0,
+          this._puertaAbierta || mediosEsc >= this.puertaRuido ? mediosEsc : 0,
           this._puertaAbierta ? agudosEsc : 0,
           esGolpe,
           this._puertaAbierta,
@@ -430,8 +430,9 @@ class MotorAudioReactivo {
       const gan = Number(regla.ganancia || 1.0);
       const valCrudo = Math.min(1, (bandas[regla.banda || "bajos"] || 0) * gan);
       const abierta = valCrudo >= this.puertaRuido;
+      const expContraste = regla.banda === "medios" ? 1.35 : 1.9;
       const enTira = abierta
-        ? Math.pow(Math.max(0, (valCrudo - this.puertaRuido) / Math.max(0.15, 1 - this.puertaRuido)), 1.9)
+        ? Math.pow(Math.max(0, (valCrudo - this.puertaRuido) / Math.max(0.15, 1 - this.puertaRuido)), expContraste)
         : 0;
 
       if (abierta && valCrudo >= this.umbralDisparo && ahora - this._ultimoGolpeTiraMs[idx] >= this.cooldownCambioMs) {
@@ -502,6 +503,20 @@ class MotorAudioReactivo {
     const limite = Math.min(fin, arreglo.length - 1);
     for (let i = inicio; i <= limite; i++) suma += arreglo[i];
     return suma / Math.max(1, limite - inicio + 1);
+  }
+
+  _energiaVocalRango(arreglo, inicio, fin) {
+    const limite = Math.min(fin, arreglo.length - 1);
+    const vals = [];
+    for (let i = inicio; i <= limite; i++) vals.push(arreglo[i] / 255);
+    if (!vals.length) return 0;
+    vals.sort((a, b) => a - b);
+    const picoMax = vals[vals.length - 1];
+    const kTop = Math.min(vals.length, 6);
+    let sumaTop = 0;
+    for (let i = vals.length - kTop; i < vals.length; i++) sumaTop += vals[i];
+    const topFormantes = sumaTop / kTop;
+    return Math.min(1, (topFormantes * 0.65 + picoMax * 0.35) * 1.2);
   }
 
   _calcularColorModo(bajos, medios, agudos, energiaContraste, esGolpe, marcaTiempo) {

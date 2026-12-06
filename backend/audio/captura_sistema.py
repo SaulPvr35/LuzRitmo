@@ -328,6 +328,22 @@ class CapturadorAudioSistema:
         # Normalizar de -55 dB .. -4 dB hacia 0.0 .. 1.0
         return max(0.0, min(1.0, (db + 55.0) / 51.0))
 
+    def _energia_vocal_hz(self, espectro, frecuencias, f_min, f_max):
+        """Energía calibrada para medios/voces: mide picos armónicos reales sin diluirlos en bins vacíos."""
+        mascara = (frecuencias >= f_min) & (frecuencias < f_max)
+        if not np.any(mascara):
+            return 0.0
+        segmento = np.sort(espectro[mascara])
+        pico_max = float(segmento[-1])
+        k_top = min(len(segmento), 4)
+        top_formantes = float(np.mean(segmento[-k_top:]))
+        valor = top_formantes * 0.65 + pico_max * 0.35
+        if valor <= 1e-6:
+            return 0.0
+        db = 20.0 * math.log10(valor + 1e-6)
+        # Misma escala dB que los bajos con compensación suave (+6 dB) por caída 1/f
+        return max(0.0, min(1.0, (db + 61.0) / 43.0))
+
     def _procesar_espectro(self, espectro, frecuencias):
         ahora_ms = time.perf_counter() * 1000.0
 
@@ -335,12 +351,12 @@ class CapturadorAudioSistema:
         b1 = self._energia_rango_hz(espectro, frecuencias, 28, 85)       # Sub-graves
         b2 = self._energia_rango_hz(espectro, frecuencias, 85, 190)      # Bombo / Bajos
         b3 = self._energia_rango_hz(espectro, frecuencias, 190, 480)     # Medios-bajos
-        b4 = self._energia_rango_hz(espectro, frecuencias, 480, 1400)    # Medios / Voz
+        b4 = self._energia_vocal_hz(espectro, frecuencias, 300, 3000)    # Medios / Voz (formantes)
         b5 = self._energia_rango_hz(espectro, frecuencias, 1400, 4200)   # Medios-agudos
         b6 = self._energia_rango_hz(espectro, frecuencias, 4200, 14000)  # Agudos / Platillos
 
         bajos_crudo = b1 * 0.6 + b2 * 0.4
-        medios_crudo = b3 * 0.5 + b4 * 0.5
+        medios_crudo = min(1.0, max(b4, (b3 + b4) * 0.65))
         agudos_crudo = b5 * 0.5 + b6 * 0.5
 
         with self._candado:
@@ -446,7 +462,7 @@ class CapturadorAudioSistema:
                 "dispositivo": self.dispositivo_actual_nombre,
                 "barras": barras,
                 "bajos": bajos_esc if self._puerta_abierta else 0.0,
-                "medios": medios_esc if self._puerta_abierta else 0.0,
+                "medios": medios_esc if (self._puerta_abierta or medios_esc >= self.puerta_ruido) else 0.0,
                 "agudos": agudos_esc if self._puerta_abierta else 0.0,
                 "nivel": nivel,
                 "puerta_abierta": self._puerta_abierta,
@@ -567,8 +583,9 @@ class CapturadorAudioSistema:
                 val_crudo = min(1.0, bandas_dict.get(banda_nom, 0.0) * gan_tira)
 
                 abierta_tira = val_crudo >= self.puerta_ruido
+                exp_contraste = 1.35 if banda_nom == "medios" else 1.9
                 en_tira = (
-                    ((val_crudo - self.puerta_ruido) / max(0.15, 1.0 - self.puerta_ruido)) ** 1.9
+                    ((val_crudo - self.puerta_ruido) / max(0.15, 1.0 - self.puerta_ruido)) ** exp_contraste
                     if abierta_tira
                     else 0.0
                 )

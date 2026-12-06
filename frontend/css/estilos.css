@@ -669,6 +669,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 }
 
 .chip-modo {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   background-color: var(--fondo-tarjeta);
   color: var(--texto-tenue);
   border: 1px solid var(--borde);
@@ -1303,4 +1306,64 @@ input[type="range"] { accent-color: var(--primario); cursor: pointer; }
 @media (max-width: 900px) {
   .grid-ambientes-rapidos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* === MINI ANIMACIONES PLANAS PARA LOS 12 MODOS DE REACCION AUDIO === */
+.mini-anim {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 10px;
+  flex-shrink: 0;
+}
+.mini-anim i {
+  display: block;
+  width: 5px;
+  height: 8px;
+  border-radius: 2px;
+  background-color: #252b3b;
+}
+
+@keyframes modo-apagado-enciende { 0%, 42%, 100% { background-color: #252b3b; } 55%, 78% { background-color: #00e5a0; } }
+@keyframes modo-apagado-cambia {
+  0%, 16%, 34%, 50%, 68%, 84%, 100% { background-color: #252b3b; }
+  20%, 30% { background-color: #ff0066; }
+  54%, 64% { background-color: #00e5a0; }
+  88%, 96% { background-color: #3388ff; }
+}
+@keyframes modo-fijo-cambia {
+  0%, 32% { background-color: #ff0066; }
+  33%, 65% { background-color: #00d4ff; }
+  66%, 100% { background-color: #00e5a0; }
+}
+@keyframes modo-bombo { 0%, 18%, 100% { background-color: #252b3b; transform: scaleY(0.6); } 28%, 42% { background-color: #ff2e58; transform: scaleY(1.1); } }
+@keyframes modo-club { 0%, 70%, 100% { background-color: #9933ff; } 76%, 86% { background-color: #ffffff; } 40%, 60% { background-color: #00e5a0; } }
+@keyframes modo-vu-1 { 0%, 10%, 100% { background-color: #252b3b; } 18%, 82% { background-color: #00e5a0; } }
+@keyframes modo-vu-2 { 0%, 35%, 100% { background-color: #252b3b; } 42%, 82% { background-color: #ffaa00; } }
+@keyframes modo-vu-3 { 0%, 62%, 100% { background-color: #252b3b; } 68%, 82% { background-color: #ff2e58; } }
+@keyframes modo-dual-a { 0%, 48% { background-color: #ff2e58; } 52%, 100% { background-color: #252b3b; } }
+@keyframes modo-dual-b { 0%, 48% { background-color: #252b3b; } 52%, 100% { background-color: #00ccff; } }
+@keyframes modo-switch { 0%, 49% { background-color: #252b3b; } 50%, 100% { background-color: #ffaa00; } }
+
+.anim-modo-apagado_enciende i { animation: modo-apagado-enciende 1.4s ease-in-out infinite; }
+.anim-modo-apagado_cambia i { animation: modo-apagado-cambia 2.4s steps(1) infinite; }
+.anim-modo-fijo_cambia_golpe i { animation: modo-fijo-cambia 2.1s steps(1) infinite; }
+.anim-modo-solo_bombo i { animation: modo-bombo 0.9s ease-out infinite; }
+.anim-modo-espectro i:nth-child(1) { animation: anim-arcoiris 2.2s linear infinite; }
+.anim-modo-espectro i:nth-child(2) { animation: anim-arcoiris 2.2s linear infinite 0.7s; }
+.anim-modo-espectro i:nth-child(3) { animation: anim-arcoiris 2.2s linear infinite 1.4s; }
+.anim-modo-club i { animation: modo-club 1.3s steps(1) infinite; }
+.anim-modo-club i:nth-child(2) { animation-delay: 0.2s; }
+.anim-modo-estrobo_beat i { animation: anim-estrobo 0.75s steps(1) infinite; }
+.anim-modo-semaforo_volumen i:nth-child(1) { animation: modo-vu-1 1.6s linear infinite; }
+.anim-modo-semaforo_volumen i:nth-child(2) { animation: modo-vu-2 1.6s linear infinite; }
+.anim-modo-semaforo_volumen i:nth-child(3) { animation: modo-vu-3 1.6s linear infinite; }
+.anim-modo-energia i { animation: anim-fuego 1.2s ease-in-out infinite; }
+.anim-modo-energia i:nth-child(2) { animation-delay: 0.3s; }
+.anim-modo-dual_bajo_agudo i:nth-child(1) { animation: modo-dual-a 1.2s ease-in-out infinite; }
+.anim-modo-dual_bajo_agudo i:nth-child(2) { animation: modo-dual-a 1.2s ease-in-out infinite 0.15s; }
+.anim-modo-dual_bajo_agudo i:nth-child(3) { animation: modo-dual-b 1.2s ease-in-out infinite; }
+.anim-modo-aplauso_switch i { animation: modo-switch 1.8s steps(1) infinite; }
+.anim-modo-onda_chill i { animation: anim-aurora 2.8s ease-in-out infinite; }
+.anim-modo-onda_chill i:nth-child(2) { animation-delay: 0.45s; }
+.anim-modo-onda_chill i:nth-child(3) { animation-delay: 0.9s; }
 
